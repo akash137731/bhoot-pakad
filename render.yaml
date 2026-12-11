@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: bhoot-pakad
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm install --omit=dev
+    startCommand: node server/server.mjs
+    healthCheckPath: /health
