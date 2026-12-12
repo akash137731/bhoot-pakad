@@ -167,6 +167,24 @@
   }
   #waitCount { font-size: 14px; opacity: .85; }
   #startNow { background: var(--sun) !important; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(30,12,0,.32) 100%); z-index: 1; }
+  /* v0.4: one-click play, settings chip, tutorial, juice */
+  .btn.big { font-size: 26px; padding: 14px; margin-top: 10px; } .btn.big small { display: block; font-size: 12px; font-weight: 700; opacity: .75; margin-top: 2px; letter-spacing: 0; }
+  #row2 { display: flex; gap: 8px; } #row2 .btn { flex: 1; font-size: 16px; padding: 11px 6px; }
+  #setBtn { margin-top: 8px; width: 100%; border: 2px dashed rgba(255,255,255,.6); background: rgba(0,0,0,.35); color: #fff; border-radius: 12px; padding: 8px; font-weight: 800; font-size: 14px; }
+  #setBtn i { font-style: normal; font-weight: 600; opacity: .7; text-decoration: underline; margin-left: 4px; }
+  #settings { background: rgba(0,0,0,.25); border-radius: 12px; padding: 4px 8px 6px; margin-top: 6px; }
+  #tut { position: fixed; left: 50%; bottom: 210px; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; pointer-events: none; z-index: 30; }
+  #tut.show { display: flex; } #tut b { background: #fff; color: var(--ink); padding: 10px 16px; border-radius: 14px; font-size: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.35); text-align: center; max-width: 86vw; }
+  #tutArrow { font-size: 40px; animation: bob .6s infinite alternate; } @keyframes bob { to { transform: translateY(10px); } }
+  #tut.bowl { bottom: auto; top: 30%; left: auto; right: 330px; transform: none; } #tut.bowl #tutArrow::after { content: ""; }
+  .hit.pulse { animation: hitPulse .5s infinite alternate; } @keyframes hitPulse { to { transform: scale(1.15); box-shadow: 0 0 0 8px rgba(255,210,63,.55); } }
+  canvas.shake { animation: shakeCam .45s; } @keyframes shakeCam { 20% { transform: translate(-8px, 4px); } 40% { transform: translate(7px, -5px); } 60% { transform: translate(-5px, 3px); } 80% { transform: translate(3px, -2px); } }
+  #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 25; }
+  #fx i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translate(var(--dx), 110vh) rotate(var(--rot)); } }
+  @media (max-width: 600px) { #tut { bottom: 250px; } #tut.bowl { right: auto; left: 50%; transform: translateX(-50%); top: 22%; } #tut b { font-size: 15px; } .btn.big { font-size: 22px; padding: 11px; } }
+  @media (max-height: 640px) { .btn.big { font-size: 20px; padding: 8px; margin-top: 6px; } .btn.big small { font-size: 10px; } #row2 .btn { padding: 7px 4px; font-size: 14px; } #setBtn { padding: 5px; font-size: 12px; margin-top: 5px; } #tut { bottom: 150px; } }
   #teams { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 420px; }
   #teams .tm { flex: 1; min-width: 150px; background: rgba(26,18,12,.75); border-radius: 12px; padding: 8px 10px; font-size: 14px; text-align: left; border-top: 4px solid #f07a1e; }
   #teams .tm.t1 { border-top-color: #2e86de; } #teams b { display: block; margin-bottom: 4px; } #teams span { display: block; font-weight: 600; } #teams span.me { color: var(--sun); } #teams i { opacity: .55; font-weight: 400; }
@@ -228,17 +246,22 @@
   <div id="title">GULLY<span>CRICKET</span></div>
   <div id="tag">Street cricket with friends. Don't break the window!</div>
   <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off">
+  <button id="setBtn">⚙️ <span id="setSum">1 vs 1 · 1 over · Gully</span> <i>change</i></button>
+  <div id="settings" class="hidden">
   <div class="opt"><label>Match</label><div class="seg"><button data-mode="1v1">1 vs 1</button><button data-mode="2v2">👥 2 vs 2 Team</button></div></div>
   <div class="opt"><label>Overs</label><div class="seg"><button data-overs="1">1</button><button data-overs="2">2</button><button data-overs="3">3</button><button data-overs="5">5</button></div></div>
   <div id="maps"><button data-map="gully"><b>🏘️</b>Gully</button><button data-map="chhat"><b>🏢</b>Chhat</button><button data-map="maidan"><b>🌳</b>Maidan</button><button data-map="beach"><b>🏖️</b>Beach</button></div>
   <div id="mapDesc"></div>
-  <button class="btn" id="playBtn">▶ PLAY ONLINE</button>
-  <button class="btn red" id="friendBtn">👥 PLAY WITH A FRIEND</button>
-  <div id="joinRow"><input id="codeIn" maxlength="6" placeholder="CODE"><button id="joinBtn">Join</button></div>
-  <button class="btn ghost" id="botBtn">🤖 Play the computer</button>
-  <div id="how">🏏 Pick Defend, Normal, Loft or Power, then hit left, straight or right as the ball arrives.<br>🎯 Bowl pace or spin. 🏃 In 2v2 the runner taps RUN for an extra run!</div>
+  </div>
+  <button class="btn big" id="botBtn">▶ PLAY<small>vs computer · starts instantly</small></button>
+  <div id="row2"><button class="btn red" id="playBtn">🌐 Online</button><button class="btn red" id="friendBtn">👥 With a friend</button></div>
+  <div id="joinRow"><input id="codeIn" maxlength="6" placeholder="Friend's code"><button id="joinBtn">Join</button></div>
+  <div id="how">🏏 Tap ▲ (or ◀ ▶) when the ball reaches your bat. Hit sixes, don't break the window!</div>
 </div></div>
 <div id="tv"><span id="tvTag">⏪ REPLAY</span><video id="clip" playsinline></video><div id="tvSub"></div><button id="tvSkip">Skip ⏭</button></div>
+<div id="tut"><b id="tutText"></b><span id="tutArrow">👇</span></div>
+<div id="vignette"></div>
+<div id="fx"></div>
 <div id="toast"></div>
 <div id="loading">Loading the gully…</div>
 <script type="module" src="js/main.js"></script>
