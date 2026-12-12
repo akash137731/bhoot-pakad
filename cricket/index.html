@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gully Cricket</title>
+<meta name="claude:search" content="Gully Cricket is a 3D street cricket game played one against one, online with a friend or against the computer. Play 1 vs 1 or 2 vs 2 teams on four maps (street, rooftop, park, beach). Bowl pace or spin; bat with defend, normal, loft or power shots; run extra runs as the non-striker. Choose 1 to 5 overs. Includes live commentary and funny sixes.">
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+<style>
+  :root { --sun: #ffb238; --red: #e8432e; --ink: #1d1410; --card: rgba(26,18,12,.86); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f0c08a; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #game canvas { position: fixed; inset: 0; display: block; }
+  .hidden { display: none !important; }
+  button { font: inherit; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* scoreboard */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  body[data-phase="menu"] #hud { display: none; }
+  #board { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: var(--card); border-radius: 14px; padding: 8px 14px 9px; text-align: center; min-width: 250px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  #board .top { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+  #batName { font-weight: 700; font-size: 15px; opacity: .9; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #batScore { font-size: 28px; font-weight: 900; color: var(--sun); line-height: 1; }
+  #ballsLeft { font-size: 13px; opacity: .8; }
+  #target { font-size: 12.5px; opacity: .85; margin-top: 2px; }
+  #chips { display: flex; gap: 4px; justify-content: center; margin-top: 5px; min-height: 22px; }
+  #chips .c { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+  #chips .c.b { background: var(--sun); } #chips .c.w { background: var(--red); color: #fff; }
+  #role { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; background: var(--card); padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+  #role:empty { display: none; }
+  #status { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); font-size: 15px; font-weight: 600; text-shadow: 0 2px 6px rgba(0,0,0,.6); white-space: nowrap; }
+  .hudbtn { pointer-events: auto; position: absolute; top: max(10px, env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 10px; border: 0; background: var(--card); color: #fff; font-size: 18px; }
+  #muteBtn { right: 10px; } #menuBtn { right: 56px; }
+  #roomBox { pointer-events: auto; position: absolute; right: 10px; top: 58px; background: var(--card); padding: 8px 10px; border-radius: 10px; font-size: 12px; text-align: center; }
+  #roomBox b { display: block; font-size: 18px; letter-spacing: 3px; color: var(--sun); }
+  .small { margin-top: 5px; padding: 7px 10px; border: 0; border-radius: 8px; background: var(--sun); color: var(--ink); font-weight: 800; font-size: 13px; }
+
+  /* banners */
+  .banner, .popup { position: absolute; left: 50%; text-align: center; opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; }
+  .banner { top: 30%; transform: translate(-50%, -8px); }
+  .banner.show { opacity: 1; transform: translate(-50%, 0); }
+  .banner .b1 { font-size: clamp(30px, 6vw, 54px); font-weight: 900; color: #fff; text-shadow: 0 4px 16px rgba(0,0,0,.55); }
+  .banner .b2 { font-size: 16px; margin-top: 4px; text-shadow: 0 2px 8px rgba(0,0,0,.7); }
+  .popup { top: 24%; transform: translate(-50%, 0) scale(.8); }
+  .popup.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .popup .p1 { font-size: clamp(34px, 8vw, 72px); font-weight: 900; letter-spacing: 1px; -webkit-text-stroke: 2px rgba(0,0,0,.35); text-shadow: 0 5px 18px rgba(0,0,0,.45); }
+  .popup.big .p1 { color: var(--sun); } .popup.out .p1 { color: #ff5a3c; }
+  .popup .p2 { font-size: 16px; font-weight: 600; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+  .timing { position: absolute; bottom: 166px; left: 50%; transform: translateX(-50%); font-weight: 800; font-size: 15px; padding: 5px 12px; border-radius: 20px; background: var(--card); opacity: 0; transition: opacity .2s; }
+  .timing.show { opacity: 1; } .timing.perfect { color: #7dff8a; } .timing.good { color: var(--sun); } .timing.edge { color: #ff8a6a; }
+
+  /* batting */
+  .ring { position: absolute; left: 50%; bottom: 210px; width: 80px; height: 80px; border-radius: 50%; border: 6px solid rgba(255,255,255,.9); transform: translate(-50%,-50%) scale(3); opacity: 0; }
+  .ring.show { opacity: 0; } .ring.good { border-color: var(--sun); } .ring.perfect { border-color: #7dff8a; box-shadow: 0 0 18px #7dff8a; }
+  .ring::after { content: ""; position: absolute; inset: 22px; border-radius: 50%; background: rgba(255,255,255,.85); }
+  #now { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); font-size: 26px; font-weight: 900; color: #7dff8a; text-shadow: 0 2px 8px #000; opacity: 0; }
+  #now.show { opacity: 1; }
+  #meter { position: absolute; left: 50%; bottom: 120px; width: min(360px, 80vw); transform: translateX(-50%); opacity: 0; transition: opacity .15s; }
+  #meter.show { opacity: 1; }
+  #mZones { height: 16px; border-radius: 9px; border: 2px solid rgba(255,255,255,.9); box-shadow: 0 2px 8px rgba(0,0,0,.35);
+    background: linear-gradient(90deg, #e8432e 0 var(--e1), #ff8a3c var(--e1) var(--g1), #ffd23f var(--g1) var(--p1), #4cd964 var(--p1) var(--p2), #ffd23f var(--p2) var(--g2), #ff8a3c var(--g2) var(--e2), #e8432e var(--e2) 100%); }
+  #mMark { position: absolute; top: -6px; width: 6px; height: 28px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 6px #000; }
+  #meter.frozen #mMark { background: #1d1410; box-shadow: 0 0 0 2px #fff; }
+  .mLab { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; margin-top: 3px; text-shadow: 0 1px 3px #000; }
+  #emoBar { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+  #emoBar button { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(26,18,12,.6); font-size: 22px; line-height: 1; }
+  #emoBar button:active { transform: scale(.9); } #emoBar button:disabled { opacity: .4; }
+  #emoLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .emo { position: absolute; bottom: 30%; text-align: center; animation: emoUp 2.6s ease-out forwards; }
+  .emo b { display: block; font-size: 56px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
+  .emo span { font-size: 12px; font-weight: 800; background: rgba(26,18,12,.75); padding: 2px 8px; border-radius: 10px; }
+  @keyframes emoUp { 0% { transform: translateY(30px) scale(.4); opacity: 0; } 15% { transform: translateY(0) scale(1.15); opacity: 1; } 30% { transform: scale(1); } 100% { transform: translateY(-180px) scale(.9); opacity: 0; } }
+  #batPanel { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: none; justify-content: center; gap: 10px; pointer-events: auto; padding: 0 10px; }
+  body.batting #batPanel { display: flex; }
+  .hit { width: 86px; height: 86px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: var(--ink); font-size: 30px; font-weight: 900; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+  .hit:active { transform: scale(.94); background: var(--sun); }
+  #loftBtn { width: 86px; height: 86px; border-radius: 18px; border: 3px solid #fff; background: rgba(0,0,0,.45); color: #fff; font-weight: 900; font-size: 14px; line-height: 1.1; }
+  #loftBtn.on { background: var(--red); border-color: var(--sun); }
+  #batHelp { position: absolute; top: 150px; bottom: auto; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: .85; white-space: nowrap; text-shadow: 0 1px 4px #000; display: none; }
+  body.batting:not(.touch) #batHelp { display: block; }
+
+  /* bowling */
+  #aimPanel { position: absolute; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); background: var(--card); border-radius: 16px; padding: 12px; width: 230px; display: none; pointer-events: auto; text-align: center; }
+  body.bowling #aimPanel { display: block; }
+  #aimPanel h4 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; }
+  #aimTimer { color: var(--sun); }
+  #aimPad { position: relative; margin: 0 auto; width: 120px; height: 170px; background: linear-gradient(#b7a88e, #a6977c); border: 2px solid #f5f1e6; border-radius: 6px; touch-action: none; cursor: crosshair; }
+  #aimPad::before { content: ""; position: absolute; left: 50%; bottom: 0; width: 22px; height: 12px; transform: translateX(-50%); border-top: 3px solid #fff; }
+  #aimPad i { position: absolute; left: 0; right: 0; height: 1px; background: rgba(255,255,255,.35); }
+  #aimDot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 4px solid var(--red); background: rgba(255,255,255,.4); pointer-events: none; }
+  #aimInfo { font-size: 12px; margin: 6px 0; opacity: .9; min-height: 15px; }
+  .seg { display: flex; gap: 4px; margin-top: 6px; } .seg button { flex: 1; padding: 7px 0; border: 0; border-radius: 8px; background: rgba(255,255,255,.15); color: #fff; font-size: 12px; font-weight: 700; }
+  .seg button.on { background: var(--sun); color: var(--ink); }
+  #bowlBtn { width: 100%; margin-top: 9px; padding: 12px; border: 0; border-radius: 12px; background: var(--red); color: #fff; font-weight: 900; font-size: 17px; }
+
+  /* screens */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #menu { background: linear-gradient(180deg, rgba(240,192,138,0) 30%, rgba(60,32,16,.55)); }
+  #menuCard { width: min(400px, 92vw); text-align: center; }
+  #title { font-size: clamp(48px, 12vw, 80px); font-weight: 900; line-height: .9; color: #fff; text-shadow: 0 5px 0 var(--red), 0 10px 26px rgba(0,0,0,.35); letter-spacing: 1px; }
+  #title span { display: block; color: var(--sun); font-size: .62em; letter-spacing: 6px; text-shadow: 0 4px 0 #6b3a14, 0 8px 20px rgba(0,0,0,.35); }
+  #tag { margin: 12px 0 16px; font-weight: 600; text-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  input { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 2px solid rgba(255,255,255,.7); background: rgba(0,0,0,.35); color: #fff; text-align: center; font-size: 17px; outline: none; user-select: text; -webkit-user-select: text; }
+  .btn { display: block; width: 100%; margin-top: 10px; padding: 14px; border: 0; border-radius: 14px; font-size: 19px; font-weight: 900; color: var(--ink); background: var(--sun); box-shadow: 0 5px 0 #b06d12; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b06d12; }
+  .btn.red { background: var(--red); color: #fff; box-shadow: 0 5px 0 #8f2416; }
+  .btn.ghost { background: rgba(255,255,255,.85); box-shadow: 0 5px 0 rgba(0,0,0,.25); font-size: 16px; }
+  #joinRow { display: flex; gap: 8px; margin-top: 10px; } #joinRow input { flex: 1; letter-spacing: 4px; text-transform: uppercase; } #joinRow button { padding: 0 16px; border: 0; border-radius: 12px; background: #fff; color: var(--ink); font-weight: 800; }
+  #how { margin-top: 12px; font-size: 13px; line-height: 1.5; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #waiting { background: rgba(30,18,10,.55); flex-direction: column; gap: 14px; font-size: 18px; font-weight: 700; text-align: center; padding: 20px; }
+  #waiting .spin { width: 46px; height: 46px; border-radius: 50%; border: 5px solid rgba(255,255,255,.3); border-top-color: var(--sun); animation: sp 1s linear infinite; }
+  #waiting button { padding: 9px 16px; border: 0; border-radius: 10px; background: rgba(255,255,255,.85); color: var(--ink); font-weight: 800; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #endScreen { background: rgba(30,18,10,.5); }
+  #endCard { background: var(--card); border-radius: 18px; padding: 20px 22px; width: min(360px, 90vw); text-align: center; }
+  #endTitle { font-size: 38px; font-weight: 900; } #endTitle.win { color: var(--sun); } #endTitle.lose { color: #ff7a5c; }
+  .er { display: flex; align-items: baseline; gap: 8px; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.12); } .er span { flex: 1; text-align: left; font-weight: 700; } .er b { font-size: 22px; } .er em { font-size: 12px; opacity: .7; width: 56px; text-align: right; }
+  .er.me span { color: var(--sun); }
+  #endNext { font-size: 12px; opacity: .75; margin-top: 8px; }
+  #toast { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%); background: var(--card); padding: 9px 14px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #f0c08a; color: #6b3a14; font-weight: 800; font-size: 20px; }
+  body.ready #loading { display: none; }
+  @media (max-width: 600px) { #emoBar { top: auto; bottom: 230px; transform: none; } #emoBar button { width: 38px; height: 38px; font-size: 19px; } #role { top: 106px; } #status { top: 146px; font-size: 14px; }
+   #aimPanel { left: 50%; right: auto; transform: translateX(-50%); width: min(300px, 94vw); } #aimPad { width: 150px; height: 100px; } .hit { width: 70px; height: 70px; } .ring { bottom: 190px; } #meter { bottom: 160px; } .timing { bottom: 196px; } #emoBar { bottom: 270px; } #shotSeg button { padding: 7px 8px; font-size: 12px; } #title { font-size: 52px; } }
+  @media (max-height: 500px) and (orientation: landscape) {
+    #batPanel { align-items: flex-end; padding-right: max(14px, env(safe-area-inset-right)); }
+    .hit { width: 62px; height: 62px; font-size: 22px; } #shotSeg button { padding: 6px 8px; font-size: 12px; }
+    .ring { bottom: 130px; } #status { top: 104px; } #meter { bottom: 150px; width: 300px; } .timing { bottom: 186px; } #emoBar { gap: 3px; } #emoBar button { width: 34px; height: 34px; font-size: 17px; }
+    #aimPanel { width: 220px; padding: 8px; } #aimPad { width: 100px; height: 90px; } .seg button { padding: 5px 0; } #bowlBtn { padding: 9px; margin-top: 6px; }
+    #menuCard { padding: 10px 0; } #title { font-size: 44px; } #tag { margin: 6px 0 8px; } .btn { padding: 10px; font-size: 16px; margin-top: 7px; } #how { display: none; }
+  }
+  /* v0.3 */
+  #shotSeg { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; }
+  #shotSeg button { padding: 8px 11px; border: 2px solid rgba(255,255,255,.8); border-radius: 20px; background: rgba(26,18,12,.7); color: #fff; font-weight: 800; font-size: 13px; }
+  #shotSeg button.on { background: var(--sun); color: var(--ink); border-color: #fff; }
+  #shotSeg button[data-shot="power"].on { background: var(--red); color: #fff; }
+  #shotSeg button[data-shot="defend"].on { background: #4cd964; color: var(--ink); }
+  #hitRow { display: flex; gap: 10px; justify-content: center; }
+  #batPanel { flex-direction: column; }
+  #runBtn { position: absolute; left: 50%; bottom: max(30px, env(safe-area-inset-bottom)); transform: translateX(-50%) scale(.6); width: 200px; padding: 16px 0 22px; border: 4px solid #fff; border-radius: 20px; background: #27ae60; color: #fff; font-size: 30px; font-weight: 900; pointer-events: auto; opacity: 0; transition: opacity .15s, transform .15s; overflow: hidden; display: none; }
+  #runBtn.show { display: block; opacity: 1; transform: translateX(-50%) scale(1); animation: pulse .4s infinite alternate; }
+  #runBtn.late { background: var(--red); } #runBtn.sent { background: #555; animation: none; }
+  #runBtn i { position: absolute; left: 0; bottom: 0; height: 8px; background: #fff; }
+  @keyframes pulse { to { transform: translateX(-50%) scale(1.07); } }
+  #yell { position: absolute; transform: translate(-50%, -100%); background: #fff; color: var(--ink); font-weight: 900; font-size: 17px; padding: 10px 14px; border-radius: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; white-space: nowrap; max-width: 80vw; }
+  #yell::after { content: ""; position: absolute; left: 50%; bottom: -12px; border: 7px solid transparent; border-top: 8px solid #fff; transform: translateX(-50%); }
+  #yell.show { opacity: 1; animation: shake .25s 3; }
+  @keyframes shake { 25% { margin-left: -4px; } 75% { margin-left: 4px; } }
+  #commBtn { right: 102px; } #commBtn.off { opacity: .45; }
+  .opt { display: flex; align-items: center; gap: 8px; margin-top: 8px; } .opt label { width: 52px; text-align: left; font-size: 13px; font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  .opt .seg { flex: 1; margin: 0; } .opt .seg button { background: rgba(0,0,0,.35); font-size: 13px; padding: 8px 0; }
+  .opt .seg button.on { background: #fff; color: var(--ink); }
+  #maps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  #maps button { border: 2px solid transparent; border-radius: 12px; background: rgba(0,0,0,.35); color: #fff; padding: 6px 0; font-size: 12px; font-weight: 800; }
+  #maps button b { display: block; font-size: 22px; } #maps button.on { border-color: #fff; background: rgba(255,178,56,.9); color: var(--ink); }
+  #mapDesc { font-size: 12px; margin-top: 4px; min-height: 15px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+  #menu { overflow-y: auto; align-items: safe center; } #menuCard { padding: 14px 0; }
+  #waitCount { font-size: 14px; opacity: .85; }
+  #startNow { background: var(--sun) !important; }
+  #teams { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 420px; }
+  #teams .tm { flex: 1; min-width: 150px; background: rgba(26,18,12,.75); border-radius: 12px; padding: 8px 10px; font-size: 14px; text-align: left; border-top: 4px solid #f07a1e; }
+  #teams .tm.t1 { border-top-color: #2e86de; } #teams b { display: block; margin-bottom: 4px; } #teams span { display: block; font-weight: 600; } #teams span.me { color: var(--sun); } #teams i { opacity: .55; font-weight: 400; }
+  #teamBtn { width: 100%; }
+  /* TV replay */
+  #tv { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.replay #tv { display: block; }
+  body.replay #batPanel, body.replay #aimPanel, body.replay #meter, body.replay #status, body.replay #timing, body.replay #runBtn, body.replay #popup, body.replay #banner, body.replay #yell, body.replay #emoBar { display: none !important; }
+  #tv::before, #tv::after { content: ""; position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+  #tv::before { top: 0; } #tv::after { bottom: 0; }
+  #tvTag { position: absolute; top: calc(9vh + 12px); left: 14px; background: #e8432e; color: #fff; font-weight: 900; padding: 5px 12px; border-radius: 6px; letter-spacing: 1px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .55; } }
+  #tvSub { position: absolute; bottom: calc(9vh + 18px); left: 50%; transform: translateX(-50%); font-size: clamp(18px, 4.5vw, 30px); font-weight: 900; color: #fff; text-shadow: 0 3px 10px #000, 0 0 2px #000; text-align: center; width: 92vw; }
+  #tvSkip { position: absolute; top: calc(9vh + 12px); right: 14px; pointer-events: auto; border: 0; border-radius: 8px; padding: 7px 12px; background: rgba(255,255,255,.85); color: var(--ink); font-weight: 800; }
+  #clip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 92vw; max-height: 74vh; border-radius: 12px; border: 4px solid #fff; display: none; background: #000; }
+  #clip.show { display: block; }
+  @media (max-width: 600px) {
+    #board { top: calc(max(10px, env(safe-area-inset-top)) + 48px); min-width: 0; width: 94vw; padding: 6px 10px; }
+    #batName { max-width: 46vw; font-size: 14px; } #batScore { font-size: 24px; } #ballsLeft { white-space: nowrap; }
+    #roomBox { top: max(10px, env(safe-area-inset-top)); right: 150px; padding: 3px 8px; font-size: 0; } #roomBox b { font-size: 15px; letter-spacing: 2px; } #roomBox .small { margin-top: 2px; padding: 3px 6px; font-size: 11px; }
+    #role { top: calc(max(10px, env(safe-area-inset-top)) + 0px); max-width: 40vw; font-size: 12px; } #status { top: 168px; }
+  }
+</style>
+</head>
+<body data-phase="menu">
+<div id="game"></div>
+<div id="hud">
+  <div id="board"><div class="top"><span id="batName">—</span><span id="batScore">0/0</span><span id="ballsLeft"></span></div><div id="target"></div><div id="chips"></div></div>
+  <div id="role"></div>
+  <div id="status"></div>
+  <div id="banner" class="banner"></div>
+  <div id="popup" class="popup"></div>
+  <div id="timing" class="timing"></div>
+  <div id="ring" class="ring"></div><div id="now">HIT!</div>
+  <div id="meter"><div id="mZones"></div><div id="mMark"></div><div class="mLab"><span>Early</span><span>Perfect</span><span>Late</span></div></div>
+  <div id="emoBar"></div><div id="emoLayer"></div>
+  <div id="batHelp">← A / W ↑ / D → to hit · 1 Defend · 2 Normal · 3 Loft · 4 Power</div>
+  <div id="batPanel"><div id="shotSeg"><button data-shot="defend">🛡️ Defend</button><button data-shot="normal" class="on">🏏 Normal</button><button data-shot="loft">⬆️ Loft</button><button data-shot="power">💥 Power</button></div>
+    <div id="hitRow"><button class="hit" id="hitL" aria-label="Hit left">◀</button><button class="hit" id="hitS" aria-label="Hit straight">▲</button><button class="hit" id="hitR" aria-label="Hit right">▶</button></div></div>
+  <button id="runBtn">🏃 RUN!<i id="runBar"></i></button>
+  <div id="yell"></div>
+  <div id="aimPanel">
+    <h4><span>Your delivery</span><span id="aimTimer">12</span></h4>
+    <div id="aimPad"><i style="top:25%"></i><i style="top:50%"></i><i style="top:75%"></i><div id="aimDot"></div></div>
+    <div id="aimInfo"></div>
+    <div class="seg"><button data-type="pace" class="on">⚡ Pace</button><button data-type="spin">🌀 Spin</button></div>
+    <div class="seg"><button data-speed="0">Slow</button><button data-speed="1">Medium</button><button data-speed="2">Fast</button></div>
+    <div class="seg"><button data-swing="1">◀ Swing</button><button data-swing="0">Straight</button><button data-swing="-1">Swing ▶</button></div>
+    <button id="bowlBtn">BOWL</button>
+  </div>
+  <button class="hudbtn" id="muteBtn" title="Sound (M)">🔊</button>
+  <button class="hudbtn" id="menuBtn" title="Leave">☰</button>
+  <button class="hudbtn" id="commBtn" title="Commentary">🎙️</button>
+  <div id="roomBox" class="hidden">Room<b id="roomCode">----</b><button class="small" id="copyBtn">Invite friend</button></div>
+</div>
+<div id="waiting" class="screen hidden"><div class="spin"></div><div id="waitText">Finding an opponent…</div><div id="waitCount"></div><div id="teams" class="hidden"></div><button id="startNow" class="hidden">▶ Start now (computer fills empty spots)</button><button id="waitCancel">Cancel</button></div>
+<div id="endScreen" class="screen hidden"><div id="endCard"><div id="endTitle">YOU WIN!</div><div id="endRows"></div><button class="btn" id="rematchBtn">Rematch</button><button class="btn ghost" id="endMenuBtn">Menu</button><div id="endNext"></div></div></div>
+<div id="menu" class="screen"><div id="menuCard">
+  <div id="title">GULLY<span>CRICKET</span></div>
+  <div id="tag">Street cricket with friends. Don't break the window!</div>
+  <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off">
+  <div class="opt"><label>Match</label><div class="seg"><button data-mode="1v1">1 vs 1</button><button data-mode="2v2">👥 2 vs 2 Team</button></div></div>
+  <div class="opt"><label>Overs</label><div class="seg"><button data-overs="1">1</button><button data-overs="2">2</button><button data-overs="3">3</button><button data-overs="5">5</button></div></div>
+  <div id="maps"><button data-map="gully"><b>🏘️</b>Gully</button><button data-map="chhat"><b>🏢</b>Chhat</button><button data-map="maidan"><b>🌳</b>Maidan</button><button data-map="beach"><b>🏖️</b>Beach</button></div>
+  <div id="mapDesc"></div>
+  <button class="btn" id="playBtn">▶ PLAY ONLINE</button>
+  <button class="btn red" id="friendBtn">👥 PLAY WITH A FRIEND</button>
+  <div id="joinRow"><input id="codeIn" maxlength="6" placeholder="CODE"><button id="joinBtn">Join</button></div>
+  <button class="btn ghost" id="botBtn">🤖 Play the computer</button>
+  <div id="how">🏏 Pick Defend, Normal, Loft or Power, then hit left, straight or right as the ball arrives.<br>🎯 Bowl pace or spin. 🏃 In 2v2 the runner taps RUN for an extra run!</div>
+</div></div>
+<div id="tv"><span id="tvTag">⏪ REPLAY</span><video id="clip" playsinline></video><div id="tvSub"></div><button id="tvSkip">Skip ⏭</button></div>
+<div id="toast"></div>
+<div id="loading">Loading the gully…</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
