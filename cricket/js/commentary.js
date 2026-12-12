@@ -89,10 +89,10 @@ const CLIP = {}, lastYell = {};
 for (const k of ['aunty', 'car', 'chai', 'window', 'roof']) { try { const a = new Audio(`voice/${k}.mp3`); a.preload = 'auto'; CLIP[k] = a; } catch (e) { /* */ } }
 export function yell(key, text) {
   if (isMuted()) return;
-  const now = performance.now(); if (now - (lastYell[key] || -1e9) < 3000) return; lastYell[key] = now;
+  const now = performance.now(); if (now - (lastYell[key] || -1e9) < 2500) return; lastYell[key] = now;
   const a = CLIP[key];
   if (a) {
-    try { if (ok()) speechSynthesis.cancel(); a.currentTime = 0; a.volume = 1; const p = a.play(); if (p) p.catch(() => fallback(key, text)); return; } catch (e) { /* */ }
+    try { if (ok()) speechSynthesis.cancel(); a.pause(); a.currentTime = 0; a.volume = 1; const p = a.play(); if (p) p.catch(() => {}); return; } catch (e) { /* */ }
   }
   fallback(key, text);
 }

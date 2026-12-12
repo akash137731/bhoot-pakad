@@ -20,7 +20,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.A
 $('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 150);
-const W = buildScene(scene);
+const W = buildScene(scene, renderer, !isTouch);
 const camBase = new THREE.Vector3(0.7, 2.5, -4.0), lookBase = new THREE.Vector3(0, 0.8, 7);
 const look = lookBase.clone();
 function resize() {
@@ -34,6 +34,25 @@ let net = null, snap = null, phase = 'menu', myId = null;
 let ball = null;              // { n, d, f, rel (ms, local release time), shot, result, hitAt, path }
 let shotMode = 'normal', aim = { type: 'pace', line: 0, length: 0.5, speed: 1, swing: 0 }, aimSent = false;
 let lastTeams = '';
+const tut = { bat: false, bowl: false };
+try { Object.assign(tut, JSON.parse(localStorage.getItem('gully_tut') || '{}')); } catch (e) { /* */ }
+function tutDone(k) { if (tut[k]) return; tut[k] = true; try { localStorage.setItem('gully_tut', JSON.stringify(tut)); } catch (e) { /* */ } }
+function tutShow(kind, text) {
+  const el = $('tut'); if (!kind) { el.classList.remove('show'); $('hitS').classList.remove('pulse'); return; }
+  el.className = 'show' + (kind === 'bowl' ? ' bowl' : ''); $('tutText').textContent = text; $('tutArrow').textContent = kind === 'bowl' ? '👉' : '👇';
+  $('hitS').classList.toggle('pulse', kind === 'bat');
+}
+// celebration: screen shake + confetti
+function shake() { const c = renderer.domElement; c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); }
+function confetti(n = 40) {
+  const fx = $('fx'), cols = ['#ffd23f', '#e8432e', '#2e86de', '#27ae60', '#ff6fb5', '#fff'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'); p.style.left = Math.random() * 100 + '%'; p.style.background = cols[i % cols.length];
+    p.style.setProperty('--dx', (Math.random() - 0.5) * 200 + 'px'); p.style.setProperty('--rot', (Math.random() * 900 - 450) + 'deg');
+    p.style.animationDuration = 1.6 + Math.random() * 1.4 + 's'; p.style.animationDelay = Math.random() * 0.3 + 's';
+    fx.appendChild(p); setTimeout(() => p.remove(), 3600);
+  }
+}
 let runAnim = null, angry = null, runSent = false, replay = null;
 const CLIPS = {};   // optional real video clips: clips/<aunty|car|chai|window|roof|six>.mp4
 const opts = { mode: '1v1', overs: 1, map: 'gully' };
@@ -62,7 +81,7 @@ function attach(n) {
   if (n.code) { $('roomCode').textContent = n.code; P.updateRoom(n.code, true); P.inviteLink(n.code); } else P.updateRoom(null, false);
   setPhase('wait');
 }
-function startLocal() { if (net) net.close(); attach(new LocalNet(playerName(), opts)); }
+function startLocal() { if (net) net.close(); attach(new LocalNet(playerName(), { ...opts, easyBalls: tut.bat ? 0 : 2 })); }
 
 function onSnap(s) {
   const now = performance.now(); lastSnapAt = now;
@@ -118,7 +137,7 @@ function handleEvent(ev, s, now) {
     case 'end': {
       const won = ev.winner === myTeam(), tie = ev.winner === -1;
       if (won) setTimeout(() => commentLine('win'), 1500);
-      P.gameplayStop(); tie ? sfx.click() : won ? (sfx.win(), P.happytime()) : sfx.lose();
+      P.gameplayStop(); tie ? sfx.click() : won ? (sfx.win(), P.happytime(), confetti(80)) : sfx.lose();
       showEnd(s, won, tie);
       break;
     }
@@ -130,13 +149,13 @@ function handleEvent(ev, s, now) {
 
 function onResultFx(r) {
   const big = ['six', 'four'].includes(r.kind);
-  if (r.quality === 'perfect' || r.quality === 'good') sfx.bat(r.quality === 'perfect' ? 1 : 0.7);
+  if (r.quality === 'perfect' || r.quality === 'good') { sfx.bat(r.quality === 'perfect' ? 1 : 0.7); W.fx.emit(new THREE.Vector3(0.1, 0.7, 0.45), { n: r.quality === 'perfect' ? 16 : 8, color: 0xfff2a0, speed: 2.5, up: 0.8, life: 0.45, gravity: -3, size: 0.08, grow: 0, additive: true }); }
   else if (r.quality === 'edge') sfx.edge();
   setTimeout(() => {
     popup(r.text, r.sub, r.out ? 'out' : big ? 'big' : '');
     commentate(r);
     if (W.map === 'beach' && r.kind === 'six' && !r.fun) setTimeout(() => sfx.splash(), 1500);
-    if (r.kind === 'six') { sfx.cheer(1.3); P.happytime(); }
+    if (r.kind === 'six') { sfx.cheer(1.3); P.happytime(); shake(); if (iBat() || myTeam() === snap.batTeam) confetti(45); }
     else if (r.kind === 'four') sfx.cheer(1);
     else if (r.out && r.kind !== 'window' && r.kind !== 'dog' && r.kind !== 'bowled') sfx.groan();
     if (iBat() && r.e !== null) timingNote(r);
@@ -183,7 +202,7 @@ function shoot(dir) {
   if (t < -0.15) return;               // too early: ball not released yet
   ball.shot = { t, dir, mode: shotMode };
   swingAt = now; swingDir = dir; sfx.whoosh();
-  net.send({ t: 'shot', tt: Math.round(t * 1000) / 1000, dir, mode: shotMode });
+  net.send({ t: 'shot', tt: Math.round(t * 1000) / 1000, dir, mode: shotMode }); tutDone('bat'); tutShow(null);
 }
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -248,7 +267,7 @@ $('bowlBtn').addEventListener('click', bowlNow);
 function bowlNow() {
   if (aimSent || !iBowl() || snap.ph !== 'aim') return;
   aimSent = true; unlockAudio(); sfx.click();
-  net.send({ t: 'bowl', ...aim });
+  net.send({ t: 'bowl', ...aim }); tutDone('bowl'); tutShow(null);
 }
 
 // ---------- HUD ----------
@@ -276,6 +295,11 @@ function updateHud(s) {
   $('aimTimer').textContent = Math.max(0, Math.ceil(12 - s.t));
   const typ = s.d ? (s.d.type === 'spin' ? 'spin 🌀' : 'pace ⚡') : '';
   $('status').textContent = s.ph === 'aim' && iBowl() && s.bowler !== mi ? `Bowling for ${nameOf(s.bowler)}` : s.ph === 'aim' && !iBowl() ? `${nameOf(s.bowler)} is choosing a delivery…` : s.ph === 'ball' && !iBat() ? `${nameOf(s.striker)} is facing ${typ}` : s.ph === 'ball' && iBat() ? `Incoming ${typ}` : s.ph === 'result' && s.runOpen && !iRunner() ? `${nameOf(s.nonStriker)} — extra run?` : '';
+  // first-time hints
+  if (s.ph === 'ball' && iBat() && !tut.bat) tutShow('bat', 'Watch the glowing ball… TAP ▲ when it reaches your bat!');
+  else if (s.ph === 'aim' && iBowl() && !tut.bowl) tutShow('bowl', 'Your turn to bowl! Tap the pad to aim, then press BOWL');
+  else tutShow(null);
+  if (s.ph === 'result' && iBat()) tutDone('bat');
   // the runner's button: tap inside the green part
   const showRun = s.ph === 'result' && s.runOpen && iRunner();
   $('runBtn').classList.toggle('show', showRun);
@@ -367,14 +391,14 @@ function frame() {
       W.ball.position.copy(pathPos(ball.path, s)); ballVisible = s < 1.35;
       if (ball.path.glass && s >= 1 && !glassBroken) breakGlass();
       if (ball.path.dog && dogJumpAt < 0) { dogJumpAt = now; sfx.dog(); }
-      if (ball.path.fun) { ballVisible = s < 1.05; if (s >= 1 && !angry) getAngry(ball.path.fun, now); if (s < 2.6) camTarget = ball.path.to; }
+      if (ball.path.fun) { ballVisible = s < 1.05; if (s >= 1 && !ball.angered) { ball.angered = true; getAngry(ball.path.fun, now); } if (s < 2.6) camTarget = ball.path.to; }
       else if (['six', 'window', 'caught', 'roof'].includes(ball.result.kind)) camTarget = W.ball.position;
     } else {
       // incoming delivery; keeps travelling past the batter if missed
       const p = ballPos(ball.d, Math.min(t, ball.f.T + 0.55), ball.f);
       W.ball.position.set(p.x, p.y, p.z); ballVisible = true;
-      if (!ball.bounced && t >= ball.f.t1) { ball.bounced = true; sfx.bounce(); }
-      if (ball.result && ball.result.kind === 'bowled' && p.z <= -0.4 && stumpsHitAt < 0) { stumpsHitAt = now; sfx.stumps(); }
+      if (!ball.bounced && t >= ball.f.t1) { ball.bounced = true; sfx.bounce(); W.fx.emit(new THREE.Vector3(p.x, 0.05, p.z), { n: 8, speed: 1.2, up: 0.6, life: 0.6, size: 0.14, grow: 0.5 }); }
+      if (ball.result && ball.result.kind === 'bowled' && p.z <= -0.4 && stumpsHitAt < 0) { stumpsHitAt = now; sfx.stumps(); W.fx.emit(new THREE.Vector3(0, 0.6, -0.55), { n: 14, color: 0xe8c98f, speed: 3, up: 1.2, life: 0.9, gravity: -9, size: 0.06, grow: 0 }); }
       if (ball.result && (ball.result.kind === 'dot' || ball.result.kind === 'wide') && p.z < -1.2 && dogJumpAt < 0) dogJumpAt = now;
     }
     // timing ring for the batter
@@ -400,7 +424,7 @@ function frame() {
   } else W.pitchMark.material.opacity = 0;
   W.shadow.position.set(W.ball.position.x, 0.015, W.ball.position.z); W.shadow.scale.setScalar(Math.max(0.3, 1 - W.ball.position.y * 0.08));
 
-  animateBatter(now); animateStumps(now); animateDog(now, ts); animateShards(dt); animateRun(now); animateFuns(now, ts);
+  animateBatter(now); animateStumps(now); animateDog(now, ts); animateShards(dt); W.fx.update(dt); animateRun(now); animateFuns(now, ts);
   // camera: follow big hits a little
   const lt = camTarget === lookBase ? lookBase : tmp.copy(camTarget).lerp(lookBase, 0.35);
   look.lerp(lt, Math.min(1, dt * (camTarget === lookBase ? 2 : 3)));
@@ -444,12 +468,12 @@ function animateRun(now) {
   if (tt > runAnim.n * leg + 1.2 && snap.ph !== 'result') runAnim = null;
 }
 // the funny six: someone gets angry
-function getAngry(fun, now) {
+function getAngry(fun, now, silent) {
   const f = W.funs[fun]; if (!f) return;
   angry = { fun, at: now }; f.userData.angerAt = now;
   if (fun === 'car') { sfx.bounce(); sfx.horn(); sfx.alarm(); } else if (fun === 'chai') sfx.cup(); else sfx.whoosh();
   const el = $('yell'); el.textContent = FUNS[fun].yell; el.classList.add('show');
-  setTimeout(() => yell(fun, FUNS[fun].yell), 250);
+  if (!silent) setTimeout(() => yell(fun, FUNS[fun].yell), 250);
   setTimeout(() => el.classList.remove('show'), 2800);
 }
 function calmFuns() {
@@ -502,7 +526,7 @@ function runReplay(now, dt, ts) {
     else {
       const sP = (t - R.tc) / p.dur; pos = pathPos(p, Math.min(sP, 1));
       if (p.glass && sP >= 1 && !glassBroken) breakGlass();
-      if (p.fun && sP >= 1 && !angry) getAngry(p.fun, now);
+      if (p.fun && sP >= 1 && !R.angered) { R.angered = true; getAngry(p.fun, now, true); }   // voice plays live and in the close-up, not here
       if (sP >= R.until) { if (R.react) { startReact(now); animateFuns(now, ts); return; } return endReplay(); }
     }
     swingAt = now - (t - (R.tc - 0.12)) * 1000 / REPLAY_SPEED * REPLAY_SPEED; swingDir = b.shot ? b.shot.dir : 0;
@@ -522,7 +546,7 @@ function runReplay(now, dt, ts) {
     }
     if (k > 3.3) return endReplay();
   }
-  animateDog(now, ts); animateShards(dt); animateFuns(now, ts); animateBatter(now);
+  animateDog(now, ts); animateShards(dt); W.fx.update(dt); animateFuns(now, ts); animateBatter(now);
 }
 const REACT_LINES = { window: 'Kaun hai? Phir se khidki tod di! Ball wapas nahi milegi! 😠', roof: 'Phir se meri chhat pe? Ball gayi ab toh! 😤' };
 function startReact(now) {
@@ -552,7 +576,7 @@ async function findClips() {
 
 const shardV = [];
 function breakGlass() {
-  glassBroken = true; W.glass.visible = false; sfx.glass();
+  glassBroken = true; W.glass.visible = false; sfx.glass(); W.fx.emit(WINDOW_POS.clone(), { n: 18, color: 0xdff4ff, speed: 2.5, up: 0.5, life: 0.9, gravity: -8, size: 0.07, grow: 0, additive: true });
   W.shards.forEach((s, i) => { s.visible = true; s.position.copy(WINDOW_POS).add(new THREE.Vector3((Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 1.2, -0.2)); shardV[i] = new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2, -1 - Math.random() * 3); s.rotation.set(Math.random() * 3, Math.random() * 3, 0); });
 }
 function animateShards(dt) {
@@ -573,12 +597,13 @@ async function play(mode, code) {
   unlockAudio(); sfx.click(); try { localStorage.setItem(NAME_KEY, playerName()); localStorage.setItem('gully_opts', JSON.stringify(opts)); } catch (e) { /* */ }
   $('menu').classList.add('hidden'); setPhase('wait');
   if (mode !== 'bot' && serverUrl()) {
-    $('waitText').textContent = mode === 'quick' ? 'Finding an opponent…' : mode === 'create' ? 'Creating your room…' : 'Joining room…';
-    const slow = setTimeout(() => { $('waitText').textContent = 'Waking up the server… (first game can take up to a minute)'; }, 5000);
-    try { attach(await WsNet.connect(playerName(), mode, code, mode === 'quick' ? 9000 : 60000, opts)); clearTimeout(slow);
+    $('waitText').textContent = mode === 'quick' ? 'Finding players…' : mode === 'create' ? 'Creating your room…' : 'Joining room…';
+    const slow = setTimeout(() => { $('waitText').textContent = mode === 'quick' ? 'Still looking… starting a match with the computer in a moment' : 'Waking up the server… (first room can take up to a minute)'; }, 3000);
+    // a quick match never leaves the player waiting: after 6 s without the server, play the computer
+    try { attach(await WsNet.connect(playerName(), mode, code, mode === 'quick' ? 6000 : 60000, opts)); clearTimeout(slow);
       $('waitText').textContent = mode === 'quick' ? `Finding players… (computer players fill in if nobody joins)` : opts.mode === '2v2' && mode === 'create' ? 'Share the code with 1–3 friends!' : 'Waiting for your friend — share the code!';
       return; }
-    catch (e) { clearTimeout(slow); toast(mode === 'quick' ? 'Server busy — playing the computer' : 'Could not reach the room — playing the computer'); }
+    catch (e) { clearTimeout(slow); toast(mode === 'quick' ? 'Nobody online right now — you\'re playing the computer 🤖' : 'Could not reach the room — playing the computer'); }
   }
   startLocal();
 }
@@ -589,7 +614,7 @@ $('friendBtn').onclick = () => play('create');
 $('botBtn').onclick = () => play('bot');
 $('joinBtn').onclick = () => { const c = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length >= 4) play('join', c); else toast('Enter the 4-letter room code'); };
 $('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
-$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') play('quick'); });
+$('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') play('bot'); });
 $('copyBtn').onclick = async () => { const link = P.inviteLink(net && net.code); try { await navigator.clipboard.writeText(link); toast('Invite link copied — send it to your friend!'); } catch (e) { toast('Room code: ' + (net && net.code)); } };
 function toMenu() { endReplay(); if (net) net.close(); net = null; snap = null; ball = null; runAnim = null; calmFuns(); W.runner.visible = false; P.gameplayStop(); P.leftRoom(); setPhase('menu'); $('menu').classList.remove('hidden'); $('endScreen').classList.add('hidden'); $('waiting').classList.add('hidden'); selMenu(); }
 $('startNow').onclick = () => { net && net.send({ t: 'start' }); sfx.click(); };
@@ -601,11 +626,13 @@ function selMenu() {
   document.querySelectorAll('[data-overs]').forEach((b) => b.classList.toggle('on', +b.dataset.overs === opts.overs));
   document.querySelectorAll('[data-map]').forEach((b) => b.classList.toggle('on', b.dataset.map === opts.map));
   $('mapDesc').textContent = MAPS[opts.map].desc;
+  $('setSum').textContent = `${opts.mode === '2v2' ? '2 vs 2' : '1 vs 1'} · ${opts.overs} over${opts.overs > 1 ? 's' : ''} · ${MAPS[opts.map].name}`;
   if (phase === 'menu') W.setMap(opts.map);
 }
 document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { opts.mode = b.dataset.mode; if (opts.mode === '2v2' && opts.overs < 2) opts.overs = 2; selMenu(); sfx.click(); }));
 document.querySelectorAll('[data-overs]').forEach((b) => (b.onclick = () => { opts.overs = +b.dataset.overs; selMenu(); sfx.click(); }));
 document.querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => { opts.map = b.dataset.map; selMenu(); unlockAudio(); sfx.click(); }));
+$('setBtn').onclick = () => { $('settings').classList.toggle('hidden'); unlockAudio(); sfx.click(); };
 selMenu();
 $('menuBtn').onclick = toMenu; $('endMenuBtn').onclick = toMenu; $('waitCancel').onclick = toMenu;
 

@@ -8,6 +8,13 @@ export function unlockAudio() {
   const s = ctx.createBufferSource(); s.buffer = noiseBuf(3); s.loop = true;
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; const g = ctx.createGain(); g.gain.value = 0.05;
   s.connect(f); f.connect(g); g.connect(master); s.start();
+  // distant street life: birds and the odd far-away horn
+  const life = () => { if (ctx && !muted && !userMuted) { const t = ctx.currentTime, r = Math.random();
+    if (r < 0.6) for (let i = 0; i < 3; i++) tone('sine', 2600 + Math.random() * 900, t + i * 0.11, 0.01, 0.025, 0.07, 3400);
+    else if (r < 0.8) { tone('square', 330, t, 0.02, 0.012, 0.3); tone('square', 415, t, 0.02, 0.008, 0.3); }
+    else noise(t, 0.6, 700, 0.02, 'bandpass', 0.7); }
+    setTimeout(life, 5000 + Math.random() * 9000); };
+  setTimeout(life, 4000);
 }
 const apply = () => master && master.gain.setTargetAtTime(muted || userMuted ? 0 : 0.8, ctx.currentTime, 0.05);
 export function setPortalMute(m) { muted = m; apply(); }
