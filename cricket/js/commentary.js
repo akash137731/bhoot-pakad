@@ -23,24 +23,56 @@ const LINES = {
   chai: ["Six! Straight into uncle's chai!", 'Six! Uncle has lost his chai!'],
   win: ['What a match! Well played!'],
 };
-const YELL = { aunty: { pitch: 1.7, rate: 1.15 }, car: { pitch: 0.7, rate: 1.1 }, chai: { pitch: 0.6, rate: 1.0 } };
+const LINES_HI = {
+  six: ['छक्का! क्या शॉट है!', 'ये गया बाहर! छह रन!', 'शानदार छक्का!'],
+  power: ['धमाकेदार! पावर शॉट, छक्का!', 'उड़ा दिया! छक्का!'],
+  four: ['चौका! बढ़िया शॉट!', 'चार रन! गेंद सीमा के पार!'],
+  three: ['तीन रन! बढ़िया दौड़!'],
+  two: ['दो रन।', 'दो रन ले लिए!'],
+  one: ['एक रन।', 'सिंगल ले लिया।'],
+  block: ['बढ़िया डिफेंस।', 'रोक दिया!'],
+  dot: ['बीट हो गए! डॉट बॉल।', 'हवा में बल्ला!'],
+  wide: ['वाइड बॉल!'],
+  bowled: ['बोल्ड! डंडे उड़ गए!', 'क्लीन बोल्ड!'],
+  caught: ['हवा में... और कैच! आउट!', 'कैच पकड़ लिया! आउट!'],
+  dog: ['कालू ने कैच पकड़ लिया! आउट!'],
+  window: ['अरे बाप रे! खिड़की टूट गई! भागो!', 'कांच टूट गया! शर्मा अंकल आ रहे हैं!'],
+  roof: ['गेंद पड़ोसी की छत पे! आउट!'],
+  runout: ['रन आउट! लालच भारी पड़ा!'],
+  bonus: ['एक रन और चुरा लिया!', 'तेज़ दौड़!'],
+  aunty: ['छक्का! पर आंटी के कपड़े गंदे हो गए!'],
+  car: ['छक्का! और गेंद सीधी गाड़ी पे!'],
+  chai: ['छक्का! अंकल की चाय में गिर गई!'],
+  win: ['क्या मैच था! बहुत खूब!'],
+};
+// what the angry people say, written in Hindi so a Hindi voice reads it naturally
+const YELL_HI = {
+  aunty: 'अरे! अभी तो धोए थे कपड़े! किसने मारा?',
+  car: 'ओए! मेरी नई गाड़ी! पैसे कौन देगा?',
+  chai: 'किसका लड़का है ये? मेरी चाय गिरा दी!',
+  window: 'कौन है? बॉल वापस नहीं मिलेगी!',
+  roof: 'फिर से मेरी छत पे? बॉल गई!',
+};
+const YELL = { window: { pitch: 0.6, rate: 1.0 }, roof: { pitch: 0.8, rate: 1.05 }, aunty: { pitch: 1.7, rate: 1.15 }, car: { pitch: 0.7, rate: 1.1 }, chai: { pitch: 0.6, rate: 1.0 } };
 
-let on = true, voice = null, hiVoice = null;
-try { on = localStorage.getItem('gully_comm') !== '0'; } catch (e) { /* */ }
+let lang = 'hi', voice = null, hiVoice = null;   // 'hi' | 'en' | 'off'
+try { const v = localStorage.getItem('gully_comm'); if (v === 'en' || v === 'off') lang = v; else if (v === '0') lang = 'off'; } catch (e) { /* */ }
+const on = () => lang !== 'off';
+const hindi = () => lang === 'hi' && !!hiVoice;
 const ok = () => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 function pickVoices() {
   if (!ok()) return; const vs = speechSynthesis.getVoices(); if (!vs.length) return;
   voice = vs.find((v) => /en-IN/i.test(v.lang)) || vs.find((v) => /en-GB/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || vs[0];
-  hiVoice = vs.find((v) => /hi-IN/i.test(v.lang)) || voice;
+  hiVoice = vs.find((v) => /hi[-_]IN/i.test(v.lang)) || null;
 }
 if (ok()) { pickVoices(); speechSynthesis.onvoiceschanged = pickVoices; }
 
 function say(text, o = {}) {
-  if (!on || isMuted() || !ok()) return;
+  if (!on() || isMuted() || !ok()) return;
   try {
     if (!o.queue) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const v = o.hindi ? hiVoice : voice; if (v) { u.voice = v; u.lang = v.lang; }
+    const v = o.hindi && hiVoice ? hiVoice : voice; if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = o.rate || 1.12; u.pitch = o.pitch || 1.05; u.volume = 1;
     speechSynthesis.speak(u);
   } catch (e) { /* */ }
@@ -48,9 +80,21 @@ function say(text, o = {}) {
 const pick = (a) => a[(Math.random() * a.length) | 0];
 export function commentate(r) {
   const key = r.fun || (r.kind === 'six' && r.mode === 'power' ? 'power' : r.kind);
-  if (LINES[key]) say(pick(LINES[key]));
+  const L = hindi() ? LINES_HI : LINES;
+  if (L[key]) say(pick(L[key]), { hindi: hindi() });
 }
-export function commentLine(key) { if (LINES[key]) say(pick(LINES[key]), { queue: true }); }
-export function yell(fun, text) { const y = YELL[fun] || {}; say(text.replace(/[^\p{L}\p{N} !?,.']/gu, ''), { queue: true, hindi: true, ...y }); }
-export function commentaryOn() { return on; }
-export function toggleCommentary() { on = !on; try { localStorage.setItem('gully_comm', on ? '1' : '0'); } catch (e) { /* */ } if (!on && ok()) speechSynthesis.cancel(); return on; }
+export function commentLine(key) { const L = hindi() ? LINES_HI : LINES; if (L[key]) say(pick(L[key]), { queue: true, hindi: hindi() }); }
+export function yell(key, text) {
+  const y = YELL[key] || {};
+  if (hindi() && YELL_HI[key]) say(YELL_HI[key], { queue: true, hindi: true, ...y });
+  else say(text.replace(/[^\p{L}\p{N} !?,.']/gu, ''), { queue: true, ...y });
+}
+export function commentaryLang() { return lang; }
+export function commentaryOn() { return on(); }
+export function toggleCommentary() {
+  lang = lang === 'hi' ? 'en' : lang === 'en' ? 'off' : 'hi';
+  try { localStorage.setItem('gully_comm', lang); } catch (e) { /* */ }
+  if (!on() && ok()) speechSynthesis.cancel();
+  return lang;
+}
+export function hasHindiVoice() { return !!hiVoice; }

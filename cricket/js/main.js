@@ -2,7 +2,7 @@
 import * as THREE from '../lib/three.module.js';
 import { buildScene, WINDOW_POS, ROOF_POS, TEAM_COLORS } from './scene.js';
 import { flight, ballPos, windows, PITCH, RUNUP, MAPS, FUNS } from '../shared/rules.js';
-import { commentate, commentLine, yell, toggleCommentary, commentaryOn } from './commentary.js';
+import { commentate, commentLine, yell, toggleCommentary, commentaryOn, hasHindiVoice } from './commentary.js';
 import { EMOJIS } from '../shared/match.js';
 import { LocalNet, WsNet, serverUrl, wakeServer } from './net.js';
 import * as P from './portal.js';
@@ -41,8 +41,8 @@ try { Object.assign(opts, JSON.parse(localStorage.getItem('gully_opts') || '{}')
 let swingAt = -1, swingDir = 0, glassBroken = false, stumpsHitAt = -1, dogJumpAt = -1, lastSnapAt = 0;
 
 const myIdx = () => (snap ? snap.ps.findIndex((p) => p && p[0] === myId) : -1);
-const iBat = () => snap && myIdx() === snap.striker;
-const iBowl = () => snap && myIdx() === snap.bowler;
+const iBat = () => snap && myIdx() === (snap.sCtl ?? snap.striker);
+const iBowl = () => snap && myIdx() === (snap.bCtl ?? snap.bowler);
 const iRunner = () => snap && snap.nonStriker !== null && myIdx() === snap.nonStriker;
 const myTeam = () => myIdx() % 2;
 const nameOf = (i) => (snap && snap.ps[i] ? (snap.ps[i][0] === myId ? 'You' : snap.ps[i][1]) : '?');
@@ -97,6 +97,7 @@ function handleEvent(ev, s, now) {
       break;
     }
     case 'ball': newBall(ev.d, ev.n, now - (s.t || 0) * 1000 + RUNUP * 1000); sfx.whoosh(); break;
+    case 'life': if (s.mode === '2v2') setTimeout(() => toast(`${nameOf(ev.slot)} wapas aaya — 2nd life! (gully rule)`), 1800); break;
     case 'team': if (ev.id !== myId) toast('A player switched team'); break;
     case 'over': if (s.mode === '2v2') toast(`Over! ${nameOf(ev.bowler)} bowls next · batters swap ends`); break;
     case 'run':
@@ -271,10 +272,10 @@ function updateHud(s) {
   $('target').textContent = (s.target ? `Need ${Math.max(0, s.target - b[0])} off ${balls - b[2]}` : `1st innings`) + bat2 + ` · 🎯 ${nameOf(s.bowler)}`;
   $('chips').innerHTML = b[3].map((k) => { const c = chip(k); return `<span class="c ${c === 'W' || c === 'RO' ? 'w' : c === '6' || c === '4' ? 'b' : ''}">${c}</span>`; }).join('');
   const mi = myIdx();
-  $('role').textContent = mi < 0 ? '' : iBat() ? 'You are batting 🏏' : iRunner() ? 'You are the runner 🏃' : iBowl() ? 'You are bowling 🎯' : mi % 2 === s.batTeam ? 'Your partner is batting' : 'Fielding 🧤';
+  $('role').textContent = mi < 0 ? '' : iBat() ? (s.striker === mi ? 'You are batting 🏏' : `You bat for ${nameOf(s.striker)} 🏏`) : iBowl() && s.bowler !== mi ? `You bowl for ${nameOf(s.bowler)} 🎯` : iRunner() ? 'You are the runner 🏃' : iBowl() ? 'You are bowling 🎯' : mi % 2 === s.batTeam ? 'Your partner is batting' : 'Fielding 🧤';
   $('aimTimer').textContent = Math.max(0, Math.ceil(12 - s.t));
   const typ = s.d ? (s.d.type === 'spin' ? 'spin 🌀' : 'pace ⚡') : '';
-  $('status').textContent = s.ph === 'aim' && !iBowl() ? `${nameOf(s.bowler)} is choosing a delivery…` : s.ph === 'ball' && !iBat() ? `${nameOf(s.striker)} is facing ${typ}` : s.ph === 'ball' && iBat() ? `Incoming ${typ}` : s.ph === 'result' && s.runOpen && !iRunner() ? `${nameOf(s.nonStriker)} — extra run?` : '';
+  $('status').textContent = s.ph === 'aim' && iBowl() && s.bowler !== mi ? `Bowling for ${nameOf(s.bowler)}` : s.ph === 'aim' && !iBowl() ? `${nameOf(s.bowler)} is choosing a delivery…` : s.ph === 'ball' && !iBat() ? `${nameOf(s.striker)} is facing ${typ}` : s.ph === 'ball' && iBat() ? `Incoming ${typ}` : s.ph === 'result' && s.runOpen && !iRunner() ? `${nameOf(s.nonStriker)} — extra run?` : '';
   // the runner's button: tap inside the green part
   const showRun = s.ph === 'result' && s.runOpen && iRunner();
   $('runBtn').classList.toggle('show', showRun);
@@ -531,7 +532,7 @@ function startReact(now) {
     const u = R.react === 'window' ? W.sharma : W.neighbour; R.who = u; R.baseY = R.baseY ?? u.position.y; u.position.y = R.baseY;
     u.visible = true; u.updateMatrixWorld(true); target = u.localToWorld(u.userData.headPos.clone()); target.y += 0.35;
     from = target.clone().add(new THREE.Vector3(0.6, -0.2, -3.2));
-    const line = REACT_LINES[R.react]; $('tvSub').textContent = line; sfx.dog(); setTimeout(() => yell(R.react === 'window' ? 'chai' : 'car', line), 300);
+    const line = REACT_LINES[R.react]; $('tvSub').textContent = line; sfx.dog(); setTimeout(() => yell(R.react, line), 300);
     angry = null;
   } else {
     const f = W.funs[R.react]; f.updateMatrixWorld(true); target = f.localToWorld(f.userData.head.clone()); target.y -= 0.35;
@@ -593,7 +594,7 @@ $('copyBtn').onclick = async () => { const link = P.inviteLink(net && net.code);
 function toMenu() { endReplay(); if (net) net.close(); net = null; snap = null; ball = null; runAnim = null; calmFuns(); W.runner.visible = false; P.gameplayStop(); P.leftRoom(); setPhase('menu'); $('menu').classList.remove('hidden'); $('endScreen').classList.add('hidden'); $('waiting').classList.add('hidden'); selMenu(); }
 $('startNow').onclick = () => { net && net.send({ t: 'start' }); sfx.click(); };
 $('teams').addEventListener('click', (e) => { if (e.target.id === 'teamBtn' && net) { net.send({ t: 'team' }); sfx.click(); } });
-$('commBtn').onclick = () => { const on = toggleCommentary(); $('commBtn').classList.toggle('off', !on); toast(on ? 'Commentary on 🎙️' : 'Commentary off'); };
+$('commBtn').onclick = () => { const l = toggleCommentary(); $('commBtn').classList.toggle('off', l === 'off'); toast(l === 'off' ? 'Commentary off' : l === 'hi' ? (hasHindiVoice() ? 'हिंदी कमेंट्री 🎙️' : 'Hindi voice not found on this device — using English') : 'English commentary 🎙️'); };
 $('commBtn').classList.toggle('off', !commentaryOn());
 function selMenu() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === opts.mode));
