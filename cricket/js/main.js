@@ -616,7 +616,7 @@ $('joinBtn').onclick = () => { const c = $('codeIn').value.toUpperCase().replace
 $('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('nameIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') play('bot'); });
 $('copyBtn').onclick = async () => { const link = P.inviteLink(net && net.code); try { await navigator.clipboard.writeText(link); toast('Invite link copied — send it to your friend!'); } catch (e) { toast('Room code: ' + (net && net.code)); } };
-function toMenu() { endReplay(); if (net) net.close(); net = null; snap = null; ball = null; runAnim = null; calmFuns(); W.runner.visible = false; P.gameplayStop(); P.leftRoom(); setPhase('menu'); $('menu').classList.remove('hidden'); $('endScreen').classList.add('hidden'); $('waiting').classList.add('hidden'); selMenu(); }
+function toMenu() { endReplay(); tutShow(null); if (net) net.close(); net = null; snap = null; ball = null; runAnim = null; calmFuns(); W.runner.visible = false; P.gameplayStop(); P.leftRoom(); setPhase('menu'); $('menu').classList.remove('hidden'); $('endScreen').classList.add('hidden'); $('waiting').classList.add('hidden'); selMenu(); }
 $('startNow').onclick = () => { net && net.send({ t: 'start' }); sfx.click(); };
 $('teams').addEventListener('click', (e) => { if (e.target.id === 'teamBtn' && net) { net.send({ t: 'team' }); sfx.click(); } });
 $('commBtn').onclick = () => { const l = toggleCommentary(); $('commBtn').classList.toggle('off', l === 'off'); toast(l === 'off' ? 'Commentary off' : 'Commentary on 🎙️'); };
