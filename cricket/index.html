@@ -156,7 +156,15 @@
   #maps button { border: 2px solid transparent; border-radius: 12px; background: rgba(0,0,0,.35); color: #fff; padding: 6px 0; font-size: 12px; font-weight: 800; }
   #maps button b { display: block; font-size: 22px; } #maps button.on { border-color: #fff; background: rgba(255,178,56,.9); color: var(--ink); }
   #mapDesc { font-size: 12px; margin-top: 4px; min-height: 15px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
-  #menu { overflow-y: auto; align-items: safe center; } #menuCard { padding: 14px 0; }
+  #menu { overflow-y: auto; align-items: safe center; scrollbar-width: none; } #menu::-webkit-scrollbar { display: none; } #menuCard { padding: 14px 0; }
+  @media (max-height: 760px) { #how { display: none; } }
+  @media (max-height: 640px) {
+    #menuCard { padding: 6px 0; width: min(380px, 92vw); } #title { font-size: 40px; } #title span { letter-spacing: 4px; } #tag { margin: 4px 0 6px; font-size: 13px; }
+    input { padding: 7px; font-size: 15px; } .opt { margin-top: 5px; } .opt .seg button { padding: 5px 0; font-size: 12px; }
+    #maps { margin-top: 5px; } #maps button { padding: 3px 0; font-size: 11px; } #maps button b { font-size: 16px; } #mapDesc { font-size: 11px; min-height: 13px; margin-top: 2px; }
+    .btn { padding: 8px; font-size: 15px; margin-top: 6px; box-shadow: 0 3px 0 #b06d12; } .btn.red { box-shadow: 0 3px 0 #8f2416; } .btn.ghost { font-size: 14px; }
+    #joinRow { margin-top: 6px; } #joinRow input { padding: 6px; } #how { display: none; }
+  }
   #waitCount { font-size: 14px; opacity: .85; }
   #startNow { background: var(--sun) !important; }
   #teams { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 420px; }
