@@ -13,7 +13,7 @@ export class Match {
     this.mode = MODES[opts.mode] ? opts.mode : '1v1';
     this.map = MAPS[opts.map] ? opts.map : 'gully';
     this.size = MODES[this.mode].players; this.overs = [1, 2, 3, 5].includes(+opts.overs) ? +opts.overs : MODES[this.mode].overs;
-    this.maxW = { 1: 2, 2: 3, 3: 3, 5: 4 }[this.overs] || MODES[this.mode].wickets;
+    this.maxW = Math.max({ 1: 2, 2: 3, 3: 3, 5: 4 }[this.overs] || 2, this.mode === '2v2' ? 3 : 0);
     this.rand = rng(opts.seed || (Math.random() * 2 ** 31) | 0);
     this.players = new Array(this.size).fill(null);
     this.events = []; this.phase = 'wait'; this.t = 0; this.clock = 0; this.seq = 0; this.firstBat = 0; this.games = 0;
@@ -28,6 +28,12 @@ export class Match {
   members(team) { const m = []; for (let i = 0; i < this.size; i++) if (i % 2 === team && this.players[i]) m.push(i); return m; }
   get humans() { return this.players.filter((p) => p && !p.bot).length; }
   get filled() { return this.players.filter(Boolean).length; }
+  // who plays this slot: a bot partner is controlled by the human on its team (so you bat/bowl on its turn too)
+  ctl(slot) {
+    const p = this.players[slot]; if (!p || !p.bot) return slot;
+    for (let k = slot % 2; k < this.size; k += 2) if (this.players[k] && !this.players[k].bot) return k;
+    return slot;
+  }
   idx(id) { return this.players.findIndex((p) => p && p.id === id); }
   get target() { return this.inn === 2 ? this.sc[this.firstBat].runs + 1 : null; }
 
@@ -76,8 +82,8 @@ export class Match {
 
   setInput(id, m) {
     const i = this.idx(id); if (i < 0 || !m) return;
-    if (m.t === 'bowl' && this.phase === 'aim' && i === this.bowler) this.bowl(clampDelivery(m));
-    else if (m.t === 'shot' && this.phase === 'ball' && i === this.striker && !this.shot) {
+    if (m.t === 'bowl' && this.phase === 'aim' && i === this.ctl(this.bowler)) this.bowl(clampDelivery(m));
+    else if (m.t === 'shot' && this.phase === 'ball' && i === this.ctl(this.striker) && !this.shot) {
       const f = flight(this.delivery);
       this.shot = { t: Math.max(0, Math.min(f.T + 0.6, +m.tt || 0)), dir: Math.max(-1, Math.min(1, Math.round(+m.dir || 0))), mode: ['defend', 'normal', 'loft', 'power'].includes(m.mode) ? m.mode : (m.loft ? 'loft' : 'normal') };
     } else if (m.t === 'run' && this.phase === 'result' && this.runOpen && i === this.nonStriker && this.runTap === null) this.runTap = this.t;
@@ -96,7 +102,7 @@ export class Match {
     this.delivery = d; this.shot = null; this.phase = 'ball'; this.t = 0; this.ballNo = ++this.seq;
     this.events.push({ e: 'ball', d, n: this.ballNo, runup: RUNUP, bowler: this.bowler });
     const s = this.sc[this.batTeam], need = this.target ? (this.target - s.runs) / Math.max(1, this.overs * 6 - s.balls) : null;
-    this.botShotPlan = this.players[this.striker].bot ? botShot(d, this.rand, 0.6, need) : undefined;
+    this.botShotPlan = this.players[this.ctl(this.striker)].bot ? botShot(d, this.rand, 0.6, need) : undefined;
   }
 
   step(dt) {
@@ -106,7 +112,7 @@ export class Match {
       case 'wait': return;
       case 'innings': if (this.t >= INNINGS_TIME) this.toAim(); return;
       case 'aim': {
-        const b = P[this.bowler];
+        const b = P[this.ctl(this.bowler)];
         if ((b.bot && this.t >= BOT_AIM) || this.t >= AIM_TIME) this.bowl(botDelivery(this.rand, b.bot ? 0.6 : 0.3, b.bot ? undefined : 'pace'));
         return;
       }
@@ -148,15 +154,17 @@ export class Match {
     if (this.runTap === null) { this.events.push({ e: 'run', none: true }); return; }
     const late = this.runTap > 0.8, out = late && this.rand() < 0.45;
     const runner = this.nonStriker;
-    if (out) { s.wkts++; s.log.push('runout'); this.events.push({ e: 'run', out: true, runner }); this.wicket(runner); }
+    if (out) { s.log.push('runout'); this.events.push({ e: 'run', out: true, runner }); this.wicket(runner); }
     else { s.runs += 1; this.result.runs += 1; this.events.push({ e: 'run', bonus: 1, runner, late }); }
   }
   wicket(slot) {
-    const s = this.sc[this.batTeam];
-    if (this.result.kind !== 'runout') s.wkts += (this.result.out && slot === this.striker) ? 1 : 0;
+    const s = this.sc[this.batTeam]; s.wkts++;
     if (this.nonStriker === null) return;          // 1v1 or last batter: carries on until the innings ends
-    if (slot === this.striker) { this.striker = this.nonStriker; this.nonStriker = null; }
-    else if (slot === this.nonStriker) this.nonStriker = null;
+    const partner = slot === this.striker ? this.nonStriker : this.striker;
+    if (s.wkts < this.maxW - 1) {                  // gully rule: the out batter comes back for another life, at the other end
+      this.striker = partner; this.nonStriker = slot;
+      this.events.push({ e: 'life', slot });
+    } else { this.striker = partner; this.nonStriker = null; }
   }
   afterBall() {
     const s = this.sc[this.batTeam], r = this.result;
@@ -195,7 +203,7 @@ export class Match {
     const ev = this.events; this.events = [];
     return {
       ph: this.phase, t: +this.t.toFixed(2), inn: this.inn, mode: this.mode, map: this.map, overs: this.overs, maxW: this.maxW,
-      batTeam: this.batTeam, striker: this.striker, nonStriker: this.nonStriker, bowler: this.bowler, target: this.target,
+      batTeam: this.batTeam, striker: this.striker, nonStriker: this.nonStriker, bowler: this.bowler, sCtl: this.ctl(this.striker), bCtl: this.ctl(this.bowler), target: this.target,
       sc: this.sc.map((s) => [s.runs, s.wkts, s.balls, s.log.slice(-8)]),
       ps: this.players.map((p, i) => (p ? [p.id, p.name, p.bot ? 1 : 0, i % 2] : null)),
       d: this.phase === 'ball' || this.phase === 'result' ? this.delivery : null, n: this.ballNo || 0,
