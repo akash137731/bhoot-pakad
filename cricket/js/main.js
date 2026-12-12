@@ -615,7 +615,7 @@ $('menuBtn').onclick = toMenu; $('endMenuBtn').onclick = toMenu; $('waitCancel')
   setPortalMute(P.isMutedBySettings()); P.onMuteSetting(setPortalMute);
   let saved = null; try { saved = localStorage.getItem(NAME_KEY); } catch (e) { /* */ }
   $('nameIn').value = saved || (await P.portalUsername()) || '';
-  wakeServer(); findClips();
+  wakeServer(); if (window.GULLY_CLIPS) findClips();   // set window.GULLY_CLIPS = true once clips/*.mp4 exist
   P.loadingStop();
   document.body.classList.add('ready');
   drawPad();
