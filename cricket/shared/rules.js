@@ -82,9 +82,9 @@ export const RESULT = {
 };
 // funny places a six can land (same on every client: chosen by the server)
 export const FUNS = {
-  aunty: { text: 'AUNTY KE KAPDE! 6',   sub: 'Straight into the washing line', yell: 'Arre! Abhi toh dhoye the! 😡' },
-  car:   { text: 'CAR PE LAGI! 6',      sub: 'Right on the bonnet',            yell: 'Oye! Meri nayi gaadi! 🚗💢' },
-  chai:  { text: 'CHAI MEIN GIRI! 6',   sub: "Uncle's chai is ruined",         yell: 'Kiska ladka hai ye?! ☕😤' },
+  aunty: { text: 'AUNTY KE KAPDE! 6',   sub: 'Straight into the washing line', yell: 'Arre! Abhi toh dhoye the kapde! Kisne maara ye? 😡' },
+  car:   { text: 'CAR PE LAGI! 6',      sub: 'Right on the bonnet',            yell: 'Oye! Meri nayi gaadi! Paise kaun dega ab? 🚗💢' },
+  chai:  { text: 'CHAI MEIN GIRI! 6',   sub: "Uncle's chai is ruined",         yell: 'Kiska ladka hai ye? Meri chai gira di! ☕😤' },
 };
 const FUN_MAP = { gully: ['aunty', 'car', 'chai'], chhat: ['aunty', 'chai'], maidan: ['car', 'chai'], beach: ['chai', 'aunty'] };
 const SUBS = { beach: { six: 'Samundar mein!' }, maidan: { six: 'Into the trees!' }, chhat: { six: 'Over the rooftops!' } };
