@@ -55,10 +55,10 @@ const YELL_HI = {
 };
 const YELL = { window: { pitch: 0.6, rate: 1.0 }, roof: { pitch: 0.8, rate: 1.05 }, aunty: { pitch: 1.7, rate: 1.15 }, car: { pitch: 0.7, rate: 1.1 }, chai: { pitch: 0.6, rate: 1.0 } };
 
-let lang = 'hi', voice = null, hiVoice = null;   // 'hi' | 'en' | 'off'
-try { const v = localStorage.getItem('gully_comm'); if (v === 'en' || v === 'off') lang = v; else if (v === '0') lang = 'off'; } catch (e) { /* */ }
+let lang = 'en', voice = null, hiVoice = null;   // 'hi' | 'en' | 'off'
+try { const v = localStorage.getItem('gully_comm'); if (v === 'off' || v === '0') lang = 'off'; } catch (e) { /* */ }
 const on = () => lang !== 'off';
-const hindi = () => lang === 'hi' && !!hiVoice;
+const hindi = () => false;   // commentator speaks English; the angry people are real Hindi recordings
 const ok = () => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 function pickVoices() {
   if (!ok()) return; const vs = speechSynthesis.getVoices(); if (!vs.length) return;
@@ -68,7 +68,7 @@ function pickVoices() {
 if (ok()) { pickVoices(); speechSynthesis.onvoiceschanged = pickVoices; }
 
 function say(text, o = {}) {
-  if (!on() || isMuted() || !ok()) return;
+  if ((!on() && !o.force) || isMuted() || !ok()) return;
   try {
     if (!o.queue) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -84,15 +84,27 @@ export function commentate(r) {
   if (L[key]) say(pick(L[key]), { hindi: hindi() });
 }
 export function commentLine(key) { const L = hindi() ? LINES_HI : LINES; if (L[key]) say(pick(L[key]), { queue: true, hindi: hindi() }); }
+// recorded Hindi lines (made with Google AI Studio text-to-speech): voice/<key>.mp3
+const CLIP = {}, lastYell = {};
+for (const k of ['aunty', 'car', 'chai', 'window', 'roof']) { try { const a = new Audio(`voice/${k}.mp3`); a.preload = 'auto'; CLIP[k] = a; } catch (e) { /* */ } }
 export function yell(key, text) {
+  if (isMuted()) return;
+  const now = performance.now(); if (now - (lastYell[key] || -1e9) < 3000) return; lastYell[key] = now;
+  const a = CLIP[key];
+  if (a) {
+    try { if (ok()) speechSynthesis.cancel(); a.currentTime = 0; a.volume = 1; const p = a.play(); if (p) p.catch(() => fallback(key, text)); return; } catch (e) { /* */ }
+  }
+  fallback(key, text);
+}
+function fallback(key, text) {
   const y = YELL[key] || {};
-  if (hindi() && YELL_HI[key]) say(YELL_HI[key], { queue: true, hindi: true, ...y });
-  else say(text.replace(/[^\p{L}\p{N} !?,.']/gu, ''), { queue: true, ...y });
+  if (hiVoice && YELL_HI[key]) say(YELL_HI[key], { queue: true, hindi: true, ...y, force: true });
+  else say(text.replace(/[^\p{L}\p{N} !?,.']/gu, ''), { queue: true, ...y, force: true });
 }
 export function commentaryLang() { return lang; }
 export function commentaryOn() { return on(); }
 export function toggleCommentary() {
-  lang = lang === 'hi' ? 'en' : lang === 'en' ? 'off' : 'hi';
+  lang = lang === 'off' ? 'en' : 'off';
   try { localStorage.setItem('gully_comm', lang); } catch (e) { /* */ }
   if (!on() && ok()) speechSynthesis.cancel();
   return lang;

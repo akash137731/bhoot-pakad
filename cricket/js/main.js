@@ -2,7 +2,7 @@
 import * as THREE from '../lib/three.module.js';
 import { buildScene, WINDOW_POS, ROOF_POS, TEAM_COLORS } from './scene.js';
 import { flight, ballPos, windows, PITCH, RUNUP, MAPS, FUNS } from '../shared/rules.js';
-import { commentate, commentLine, yell, toggleCommentary, commentaryOn, hasHindiVoice } from './commentary.js';
+import { commentate, commentLine, yell, toggleCommentary, commentaryOn } from './commentary.js';
 import { EMOJIS } from '../shared/match.js';
 import { LocalNet, WsNet, serverUrl, wakeServer } from './net.js';
 import * as P from './portal.js';
@@ -524,7 +524,7 @@ function runReplay(now, dt, ts) {
   }
   animateDog(now, ts); animateShards(dt); animateFuns(now, ts); animateBatter(now);
 }
-const REACT_LINES = { window: 'Kaun hai?! Ball wapas nahi milegi! 😠', roof: 'Phir se meri chhat pe?! Ball gayi! 😤' };
+const REACT_LINES = { window: 'Kaun hai? Phir se khidki tod di! Ball wapas nahi milegi! 😠', roof: 'Phir se meri chhat pe? Ball gayi ab toh! 😤' };
 function startReact(now) {
   const R = replay; R.stage = 'react'; R.reactAt = now; $('tvTag').textContent = '📺 LIVE';
   let target, from;
@@ -594,7 +594,7 @@ $('copyBtn').onclick = async () => { const link = P.inviteLink(net && net.code);
 function toMenu() { endReplay(); if (net) net.close(); net = null; snap = null; ball = null; runAnim = null; calmFuns(); W.runner.visible = false; P.gameplayStop(); P.leftRoom(); setPhase('menu'); $('menu').classList.remove('hidden'); $('endScreen').classList.add('hidden'); $('waiting').classList.add('hidden'); selMenu(); }
 $('startNow').onclick = () => { net && net.send({ t: 'start' }); sfx.click(); };
 $('teams').addEventListener('click', (e) => { if (e.target.id === 'teamBtn' && net) { net.send({ t: 'team' }); sfx.click(); } });
-$('commBtn').onclick = () => { const l = toggleCommentary(); $('commBtn').classList.toggle('off', l === 'off'); toast(l === 'off' ? 'Commentary off' : l === 'hi' ? (hasHindiVoice() ? 'हिंदी कमेंट्री 🎙️' : 'Hindi voice not found on this device — using English') : 'English commentary 🎙️'); };
+$('commBtn').onclick = () => { const l = toggleCommentary(); $('commBtn').classList.toggle('off', l === 'off'); toast(l === 'off' ? 'Commentary off' : 'Commentary on 🎙️'); };
 $('commBtn').classList.toggle('off', !commentaryOn());
 function selMenu() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === opts.mode));
