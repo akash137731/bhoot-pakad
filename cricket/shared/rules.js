@@ -52,16 +52,23 @@ export function ballPos(d, t, f = flight(d)) {
   return { x, y, z };
 }
 
+// Timing windows (seconds either side of the perfect moment). Each kind of ball has its own feel:
+// fast pace is the tightest, swing makes it harder, flighted spin is the most forgiving but big turn tightens it.
 export function windows(d, dir, mode = 'normal') {
   let m = 1;
-  if (d.type === 'spin') m *= d.speed ? 1.05 : 1.15;
-  else if (d.speed === 2) m *= 0.85; else if (d.speed === 0) m *= 1.15;
-  if (d.length < 0.18) m *= 0.78; else if (d.length > 0.78) m *= 1.08;
+  const sw = Math.abs(d.swing);
+  if (d.type === 'spin') {
+    m *= d.speed ? 1.0 : 1.12;                 // quicker spin vs flighted spin
+    if (sw > 0.5) m *= 0.84; else if (sw > 0.2) m *= 0.93;   // big turn off the pitch
+  } else {
+    m *= [1.12, 0.94, 0.76][d.speed];          // slow / medium / fast
+    if (sw > 0.6) m *= 0.82; else if (sw > 0.25) m *= 0.91;  // late swing
+  }
+  if (d.length < 0.18) m *= 0.78; else if (d.length > 0.78) m *= 1.06;   // yorker / short ball
   if ((d.line > 0.35 && dir < 0) || (d.line < -0.35 && dir > 0)) m *= 0.85;
   if (Math.abs(d.line) > 0.85) m *= 0.8;
-  if (d.type === 'spin' && Math.abs(d.swing) > 0.5 && mode !== 'defend') m *= 0.9; // big turn
   if (mode === 'defend') m *= 1.6; else if (mode === 'power') m *= 0.75;
-  return { perfect: 0.065 * m, good: 0.13 * m, edge: 0.2 * m };
+  return { perfect: 0.056 * m, good: 0.115 * m, edge: 0.18 * m };
 }
 
 export const RESULT = {

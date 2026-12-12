@@ -15,6 +15,7 @@ export class Match {
     this.size = MODES[this.mode].players; this.overs = [1, 2, 3, 5].includes(+opts.overs) ? +opts.overs : MODES[this.mode].overs;
     this.maxW = Math.max({ 1: 2, 2: 3, 3: 3, 5: 4 }[this.overs] || 2, this.mode === '2v2' ? 3 : 0);
     this.rand = rng(opts.seed || (Math.random() * 2 ** 31) | 0);
+    this.easyBalls = +opts.easyBalls || 0;   // first-time players get slow, straight balls
     this.players = new Array(this.size).fill(null);
     this.events = []; this.phase = 'wait'; this.t = 0; this.clock = 0; this.seq = 0; this.firstBat = 0; this.games = 0;
     this.newScores();
@@ -113,7 +114,11 @@ export class Match {
       case 'innings': if (this.t >= INNINGS_TIME) this.toAim(); return;
       case 'aim': {
         const b = P[this.ctl(this.bowler)];
-        if ((b.bot && this.t >= BOT_AIM) || this.t >= AIM_TIME) this.bowl(botDelivery(this.rand, b.bot ? 0.6 : 0.3, b.bot ? undefined : 'pace'));
+        if ((b.bot && this.t >= BOT_AIM) || this.t >= AIM_TIME) {
+          let d = botDelivery(this.rand, b.bot ? 0.6 : 0.3, b.bot ? undefined : 'pace');
+          if (b.bot && this.easyBalls > 0 && !this.players[this.ctl(this.striker)].bot) { d = clampDelivery({ type: 'pace', line: 0.05, length: 0.55, speed: 0, swing: 0 }); this.easyBalls--; }
+          this.bowl(d);
+        }
         return;
       }
       case 'ball': {
