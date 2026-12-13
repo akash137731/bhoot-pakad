@@ -75,6 +75,10 @@
   td, th { padding: 5px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
   td:first-child, th:first-child { text-align: left; }
   .small { font-size: 12px; opacity: .75; text-align: center; }
+.rules { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.04); }
+  .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 700; }
+  .chk input { width: 18px; height: 18px; }
+  .rules.locked { opacity: .6; pointer-events: none; }
   .err { color: #ff8a80; text-align: center; font-weight: 800; min-height: 18px; }
 </style>
 </head>
@@ -97,6 +101,7 @@
     <button class="go" id="createBtn">👥 Online room banao</button>
     <div class="grid2"><input id="joinCode" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;text-align:center;letter-spacing:3px"><button id="joinBtn">Join karo</button></div>
     <button class="ghost" id="localBtn">📱 Ek hi phone pe khelo</button>
+    <button class="ghost" id="recBtn">🏆 Kaun kitna jeeta — Record</button>
     <div class="err" id="homeErr"></div>
     <div class="small">Online mein dice server pe crypto random se aata hai — kisi ka phone usse badal nahi sakta.</div>
   </div>
@@ -108,6 +113,9 @@
     <div class="code" id="lobbyCode">----</div>
     <div class="grid2"><button class="wa" id="waBtn">WhatsApp pe bhejo</button><button class="ghost" id="copyBtn">Link copy</button></div>
     <div class="stack" id="seats"></div>
+<div class="rules"><div class="small" style="text-align:left">Goti kis number pe khule:</div>
+    <div class="seg openSegL"><button data-o="16" class="on">1 ya 6</button><button data-o="6">Sirf 6</button></div>
+    <label class="chk"><input type="checkbox" class="startOutL"> Har player ki 1 goti pehle se bahar</label></div>
     <div class="grid2" id="hostBtns"><button class="ghost" id="botBtn">+ Computer</button><button class="go" id="startBtn">Shuru karo ▶</button></div>
     <div class="small" id="lobbyNote"></div>
     <button class="ghost" id="leaveBtn">Room chhodo</button>
@@ -119,6 +127,9 @@
     <h2>Ek phone pe Ludo</h2>
     <div class="seg" id="nSeg"><button data-n="2">2 log</button><button data-n="3">3 log</button><button data-n="4" class="on">4 log</button></div>
     <div class="stack" id="localPlayers"></div>
+    <div class="rules"><div class="small" style="text-align:left">Goti kis number pe khule:</div>
+    <div class="seg openSegP"><button data-o="16" class="on">1 ya 6</button><button data-o="6">Sirf 6</button></div>
+    <label class="chk"><input type="checkbox" class="startOutP"> Har player ki 1 goti pehle se bahar</label></div>
     <button class="go" id="localGo">Shuru karo ▶</button>
     <button class="ghost" id="localBack">Wapas</button>
   </div>
@@ -133,10 +144,21 @@
   </div>
 </div>
 
+<div id="records" class="ov hidden">
+  <div class="card stack">
+    <h2>🏆 Record — kaun kitna jeeta</h2>
+    <div class="small">Naam ke hisaab se record isi phone pe hamesha save rehta hai. Online khelte waqt dosto ke phone ka record bhi mil jaata hai.</div>
+    <table id="recTable"></table>
+    <button id="recClose">Theek hai</button>
+  </div>
+</div>
+
 <div id="end" class="ov hidden">
   <div class="card stack">
     <h2 id="endTitle">🏆</h2>
     <table id="endTable"></table>
+    <div class="small" style="margin-top:4px">Sabka total record:</div>
+    <table id="endRec"></table>
     <div class="small" id="endNote"></div>
     <button class="go" id="againBtn">Phir se khelo</button>
     <button class="ghost" id="endHome">Home</button>
