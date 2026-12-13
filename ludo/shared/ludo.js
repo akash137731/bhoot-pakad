@@ -3,7 +3,7 @@
 
 export const COLORS = ['red', 'green', 'yellow', 'blue'];       // clockwise turn order
 export const START = { green: 0, yellow: 13, blue: 26, red: 39 }; // index on the 52-cell loop
-export const CUTS = ['knife', 'sword', 'kick', 'snake', 'dogs', 'arrow', 'blast'];
+export const CUTS = ['knife', 'sword', 'kick', 'snake', 'dogs', 'arrow', 'blast', 'chappal', 'gun', 'egg', 'danda', 'fire', 'lightning', 'hammer', 'ufo', 'rocket', 'cow'];
 
 // ---- board geometry (15x15 grid, x right, y down) ----
 export const LOOP = (() => {
@@ -48,8 +48,13 @@ export class Ludo {
     this.rng = rng;
     this.players = players.map((p, i) => ({ i, name: p.name, color: p.color, bot: !!p.bot, tokens: [-1, -1, -1, -1], done: false, rank: 0, rolls: [0, 0, 0, 0, 0, 0, 0], cuts: 0, cutBy: 0 }));
     this.turn = 0; this.phase = 'roll'; this.dice = 0; this.sixes = 0; this.legal = [];
-    this.finished = 0; this.lastCut = ''; this.seq = 0; this.winner = -1;
+    this.finished = 0; this.seq = 0; this.winner = -1;
     this.threeSixRule = opts.threeSixRule !== false;
+    this.open = Array.isArray(opts.open) && opts.open.length ? opts.open : [1, 6]; // numbers that bring a token out
+    this.startOut = !!opts.startOut;
+    this.id = opts.id || Math.random().toString(36).slice(2, 10);
+    this.recent = [];
+    if (this.startOut) for (const p of this.players) p.tokens[0] = 0;
   }
   cur() { return this.players[this.turn]; }
 
@@ -57,7 +62,7 @@ export class Ludo {
     const out = [];
     p.tokens.forEach((r, t) => {
       if (r === 56) return;
-      if (r === -1) { if (d === 6) out.push(t); return; }
+      if (r === -1) { if (this.open.includes(d)) out.push(t); return; }
       if (r + d <= 56) out.push(t);
     });
     return out;
@@ -99,8 +104,10 @@ export class Ludo {
         q.tokens.forEach((r, vt) => {
           if (absOf(q.color, r) === a) {
             q.tokens[vt] = -1; p.cuts++; q.cutBy++;
-            let kind; do { kind = CUTS[Math.floor(Math.random() * CUTS.length)]; } while (kind === this.lastCut);
-            this.lastCut = kind;
+            // random style, never one of the last 5 used, so it keeps feeling fresh
+            const pool = CUTS.filter((k) => !this.recent.includes(k));
+            const kind = pool[Math.floor(Math.random() * pool.length)];
+            this.recent.push(kind); if (this.recent.length > 5) this.recent.shift();
             ev.push({ e: 'cut', p: pi, t, victim: q.i, vt, cell: a, kind });
             bonus = true;
           }
@@ -165,7 +172,7 @@ export class Ludo {
   snapshot() {
     return {
       players: this.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot, tokens: p.tokens.slice(), done: p.done, rank: p.rank, rolls: p.rolls.slice(1), cuts: p.cuts, cutBy: p.cutBy })),
-      turn: this.turn, phase: this.phase, dice: this.dice, legal: this.legal.slice(), seq: this.seq, winner: this.winner,
+      turn: this.turn, phase: this.phase, dice: this.dice, legal: this.legal.slice(), seq: this.seq, winner: this.winner, id: this.id, open: this.open, startOut: this.startOut,
     };
   }
 }
