@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1033">
+<title>Ludo Dhamaal — dosto ke saath</title>
+<style>
+  :root { --red: #e8413c; --green: #2fa84f; --yellow: #f5b70a; --blue: #2b7de9; --ink: #1b1033; --card: #2a1c4a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(120% 90% at 50% 0%, #3b2370 0%, #1b1033 60%, #0f0920 100%); color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  .hidden { display: none !important; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 800; color: #fff; background: #5b3fb0; box-shadow: 0 4px 0 #3a2777; transition: transform .08s; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #3a2777; }
+  button.ghost { background: rgba(255,255,255,.1); box-shadow: none; }
+  button.go { background: linear-gradient(#ffb02e, #ff7a1a); box-shadow: 0 4px 0 #b4500d; color: #2a1300; }
+  button.wa { background: #25d366; box-shadow: 0 4px 0 #128c4a; color: #06301a; }
+  input { font: inherit; padding: 12px 14px; border-radius: 12px; border: 2px solid rgba(255,255,255,.15); background: rgba(0,0,0,.3); color: #fff; outline: none; width: 100%; font-weight: 700; }
+  input:focus { border-color: #ffb02e; }
+
+  /* ---- game layout ---- */
+  #game { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: max(6px, env(safe-area-inset-top)) 6px max(6px, env(safe-area-inset-bottom)); }
+  .row { display: flex; justify-content: space-between; gap: 8px; }
+  .panel { flex: 1; min-width: 0; height: 74px; border-radius: 14px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.06); border: 2px solid transparent; position: relative; overflow: hidden; transition: opacity .2s, border-color .2s; }
+  .panel.off { opacity: .25; }
+  .panel.done { opacity: .55; }
+  .panel.active { border-color: #fff; background: rgba(255,255,255,.13); box-shadow: 0 0 18px rgba(255,255,255,.18); }
+  .panel .coin { width: 30px; height: 30px; border-radius: 50%; flex: none; border: 3px solid rgba(255,255,255,.85); box-shadow: inset 0 -4px 0 rgba(0,0,0,.25); }
+  .panel .info { flex: 1; min-width: 0; }
+  .panel .nm { font-weight: 900; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel .st { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panel .tbar { position: absolute; left: 0; bottom: 0; height: 4px; background: #fff; opacity: .7; width: 0; }
+  .panel.right { flex-direction: row-reverse; text-align: right; }
+  .dice { width: 46px; height: 46px; flex: none; border-radius: 12px; background: #fff; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 6px; gap: 2px; box-shadow: inset 0 -5px 0 #d8d2e6, 0 3px 8px rgba(0,0,0,.35); visibility: hidden; }
+  .dice i { border-radius: 50%; background: transparent; margin: 1px; }
+  .dice i.on { background: #222; }
+  .dice.six i.on { background: #e8413c; }
+  .dice.show { visibility: visible; }
+  .dice.can { cursor: pointer; animation: bob .8s ease-in-out infinite; box-shadow: inset 0 -5px 0 #d8d2e6, 0 0 0 4px #ffb02e, 0 0 22px #ffb02e; }
+  .dice.roll { animation: tumble .7s ease-out; }
+  @keyframes bob { 50% { transform: translateY(-4px) scale(1.05); } }
+  @keyframes tumble { 0% { transform: rotate(0) scale(.6); } 60% { transform: rotate(560deg) scale(1.15); } 100% { transform: rotate(720deg) scale(1); } }
+  #boardWrap { position: relative; }
+  #board { display: block; border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #fx { position: absolute; inset: 0; pointer-events: none; }
+  #topBar { position: fixed; top: max(6px, env(safe-area-inset-top)); right: 6px; display: flex; gap: 6px; z-index: 5; }
+  #topBar button { padding: 6px 9px; font-size: 16px; border-radius: 10px; }
+  #emoBar { display: flex; gap: 4px; justify-content: center; }
+  #emoBar button { padding: 4px 8px; font-size: 18px; background: rgba(255,255,255,.08); box-shadow: none; }
+  #toast { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%) scale(.8); background: rgba(15,9,32,.92); padding: 12px 18px; border-radius: 14px; font-weight: 900; font-size: 18px; opacity: 0; transition: all .2s; pointer-events: none; text-align: center; z-index: 6; border: 2px solid rgba(255,255,255,.2); }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #hint { font-size: 13px; opacity: .85; text-align: center; min-height: 18px; font-weight: 700; }
+
+  /* ---- overlays ---- */
+  .ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,6,22,.72); z-index: 10; padding: 14px; backdrop-filter: blur(3px); }
+  .card { background: var(--card); border-radius: 20px; padding: 20px; width: min(420px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); border: 2px solid rgba(255,255,255,.08); }
+  .card h1 { margin: 0 0 4px; font-size: 34px; text-align: center; letter-spacing: 1px; background: linear-gradient(90deg, #e8413c, #f5b70a, #2fa84f, #2b7de9); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .card h2 { margin: 0 0 12px; font-size: 20px; text-align: center; }
+  .sub { text-align: center; opacity: .8; font-size: 13px; margin-bottom: 14px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seat { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.06); font-weight: 800; }
+  .seat .coin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; flex: none; }
+  .seat .x { margin-left: auto; padding: 4px 9px; font-size: 13px; background: rgba(255,255,255,.12); box-shadow: none; }
+  .code { font-size: 40px; font-weight: 900; letter-spacing: 8px; text-align: center; color: #ffb02e; margin: 4px 0; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1; background: rgba(255,255,255,.1); box-shadow: none; }
+  .seg button.on { background: #ffb02e; color: #2a1300; }
+  .lp { display: flex; gap: 8px; align-items: center; }
+  .lp .coin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #fff; flex: none; }
+  .lp label { font-size: 12px; white-space: nowrap; display: flex; align-items: center; gap: 4px; opacity: .9; }
+  .lp input[type=checkbox] { width: 18px; height: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 4px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
+  td:first-child, th:first-child { text-align: left; }
+  .small { font-size: 12px; opacity: .75; text-align: center; }
+  .err { color: #ff8a80; text-align: center; font-weight: 800; min-height: 18px; }
+</style>
+</head>
+<body>
+<div id="game" class="hidden">
+  <div class="row" id="rowTop"><div class="panel" data-c="green"></div><div class="panel right" data-c="yellow"></div></div>
+  <div id="boardWrap"><canvas id="board"></canvas><canvas id="fx"></canvas></div>
+  <div class="row" id="rowBot"><div class="panel" data-c="red"></div><div class="panel right" data-c="blue"></div></div>
+  <div id="hint"></div>
+  <div id="emoBar"></div>
+</div>
+<div id="topBar" class="hidden"><button id="statsBtn" title="Dice record">🎲</button><button id="muteBtn">🔊</button><button id="exitBtn">✖</button></div>
+<div id="toast"></div>
+
+<div id="home" class="ov">
+  <div class="card stack">
+    <h1>LUDO DHAMAAL</h1>
+    <div class="sub">Dosto ke saath · imaandaar dice · goti katne ka asli mazaa 🔪🐍💣</div>
+    <input id="myName" maxlength="14" placeholder="Apna naam likho">
+    <button class="go" id="createBtn">👥 Online room banao</button>
+    <div class="grid2"><input id="joinCode" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;text-align:center;letter-spacing:3px"><button id="joinBtn">Join karo</button></div>
+    <button class="ghost" id="localBtn">📱 Ek hi phone pe khelo</button>
+    <div class="err" id="homeErr"></div>
+    <div class="small">Online mein dice server pe crypto random se aata hai — kisi ka phone usse badal nahi sakta.</div>
+  </div>
+</div>
+
+<div id="lobby" class="ov hidden">
+  <div class="card stack">
+    <h2>Room code</h2>
+    <div class="code" id="lobbyCode">----</div>
+    <div class="grid2"><button class="wa" id="waBtn">WhatsApp pe bhejo</button><button class="ghost" id="copyBtn">Link copy</button></div>
+    <div class="stack" id="seats"></div>
+    <div class="grid2" id="hostBtns"><button class="ghost" id="botBtn">+ Computer</button><button class="go" id="startBtn">Shuru karo ▶</button></div>
+    <div class="small" id="lobbyNote"></div>
+    <button class="ghost" id="leaveBtn">Room chhodo</button>
+  </div>
+</div>
+
+<div id="local" class="ov hidden">
+  <div class="card stack">
+    <h2>Ek phone pe Ludo</h2>
+    <div class="seg" id="nSeg"><button data-n="2">2 log</button><button data-n="3">3 log</button><button data-n="4" class="on">4 log</button></div>
+    <div class="stack" id="localPlayers"></div>
+    <button class="go" id="localGo">Shuru karo ▶</button>
+    <button class="ghost" id="localBack">Wapas</button>
+  </div>
+</div>
+
+<div id="stats" class="ov hidden">
+  <div class="card stack">
+    <h2>🎲 Dice record</h2>
+    <div class="small">Har player ke kitni baar kaunsa number aaya. Lambe game mein sab number lagbhag barabar aate hain — koi setting nahi.</div>
+    <table id="statsTable"></table>
+    <button id="statsClose">Theek hai</button>
+  </div>
+</div>
+
+<div id="end" class="ov hidden">
+  <div class="card stack">
+    <h2 id="endTitle">🏆</h2>
+    <table id="endTable"></table>
+    <div class="small" id="endNote"></div>
+    <button class="go" id="againBtn">Phir se khelo</button>
+    <button class="ghost" id="endHome">Home</button>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
