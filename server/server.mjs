@@ -8,21 +8,23 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from '../client/shared/sim.js';
 import { Match } from '../cricket/shared/match.js';
+import { ludoRooms, ludoJoin, ludoInput, ludoLeave } from './ludo-rooms.mjs';
 
 const PORT = +process.env.PORT || 8790;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '../client'), CRICKET_ROOT = path.resolve(HERE, '../cricket');
+const ROOT = path.resolve(HERE, '../client'), CRICKET_ROOT = path.resolve(HERE, '../cricket'), LUDO_ROOT = path.resolve(HERE, '../ludo');
 const TICK = 1 / 30, SEND_EVERY = 2, MAX_ROOMS = 300;
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4' };
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); return res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.clients.size, 0), cricket: matches.size })); }
-    let p = decodeURIComponent(u.pathname); if (p === '/cricket') { res.writeHead(302, { location: '/cricket/' }); return res.end(); }
+    if (u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); return res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.clients.size, 0), cricket: matches.size, ludo: ludoRooms.size })); }
+    let p = decodeURIComponent(u.pathname); if (p === '/cricket' || p === '/ludo') { res.writeHead(302, { location: p + '/' }); return res.end(); }
     if (p.endsWith('/')) p += 'index.html';
     let base = ROOT;
     if (p.startsWith('/cricket/')) { base = CRICKET_ROOT; p = p.slice('/cricket'.length); }
+    else if (p.startsWith('/ludo/')) { base = LUDO_ROOT; p = p.slice('/ludo'.length); }
     const file = path.join(base, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
     if (!file.startsWith(base)) { res.writeHead(403); return res.end(); }
     const data = await readFile(file);
@@ -73,7 +75,15 @@ wss.on('connection', (ws) => {
   let r = null, id = null, lastIn = 0;
   ws.on('message', (buf) => {
     let m; try { m = JSON.parse(buf); } catch (e) { return; }
-    if (m.t === 'join' && !r && m.game === 'cricket') {
+    if (m.t === 'join' && !r && m.game === 'ludo') {
+      if (ludoRooms.size >= MAX_ROOMS && m.mode !== 'join') { ws.send(JSON.stringify({ t: 'error', msg: 'Server full' })); return ws.close(); }
+      const j = ludoJoin(ws, m, cleanName, (c) => rooms.has(c) || matches.has(c));
+      if (!j) return ws.close();
+      r = j.r; id = j.id; r.kind = 'ludo';
+    } else if (r && r.kind === 'ludo' && typeof m.t === 'string' && m.t[0] === 'l') {
+      const now = Date.now(); if (now - lastIn < 120) return; lastIn = now;
+      ludoInput(r, id, m);
+    } else if (m.t === 'join' && !r && m.game === 'cricket') {
       if (matches.size >= MAX_ROOMS && m.mode !== 'join') { ws.send(JSON.stringify({ t: 'error', msg: 'Server full' })); return ws.close(); }
       const o = optsOf(m);
       if (m.mode === 'create') r = createMatch(true, null, o);
@@ -109,6 +119,7 @@ wss.on('connection', (ws) => {
   });
   ws.on('close', () => {
     if (!r) return;
+    if (r.kind === 'ludo') return ludoLeave(r, id);
     if (r.kind === 'cricket') { r.clients.delete(id); r.m.removePlayer(id); if (r.clients.size === 0) matches.delete(r.code); return; }
     r.clients.delete(id); r.room.removePlayer(id);
     if (r.clients.size === 0) rooms.delete(r.code);
