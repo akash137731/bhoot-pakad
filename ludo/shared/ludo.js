@@ -91,6 +91,8 @@ export class Ludo {
     this.threeSixRule = opts.threeSixRule !== false;
     this.open = Array.isArray(opts.open) && opts.open.length ? opts.open : [1, 6]; // numbers that bring a token out
     this.startOut = !!opts.startOut;
+    this.friendly = opts.friendly !== false;  // team mode: teammates CAN cut each other (friendly kill)
+    this.jodi = opts.jodi !== false;          // 2+ goti of one player/team on a square = safe block
     this.id = opts.id || Math.random().toString(36).slice(2, 10);
     this.recent = [];
     if (this.startOut) for (const p of this.players) p.tokens[0] = 0;
@@ -105,6 +107,16 @@ export class Ludo {
     return pi;
   }
   enemies(p) { return this.players.filter((q) => q.team !== p.team); }
+  // players whose goti p may cut (friendly kill lets teammates cut each other, never yourself)
+  targets(p) { return this.players.filter((q) => q !== p && (this.friendly || q.team !== p.team)); }
+  // is there a jodi (2+ goti of one team, excluding p's own) on abs square a?
+  blocked(p, a) {
+    if (!this.jodi) return false;
+    const cnt = new Map();
+    for (const q of this.players) { if (q === p) continue; for (const r of q.tokens) if (this.abs(q, r) === a) cnt.set(q.team, (cnt.get(q.team) || 0) + 1); }
+    for (const [team, n] of cnt) if (n >= 2 && (team !== p.team || this.friendly)) return true;
+    return false;
+  }
 
   legalMoves(p, d) {
     const out = [];
@@ -147,8 +159,8 @@ export class Ludo {
     let bonus = d === 6;
     // capture (never your own team)
     const a = this.abs(p, to);
-    if (a >= 0 && !this.B.safe.has(a)) {
-      for (const q of this.enemies(p)) {
+    if (a >= 0 && !this.B.safe.has(a) && !this.blocked(p, a)) {
+      for (const q of this.targets(p)) {
         q.tokens.forEach((r, vt) => {
           if (this.abs(q, r) === a) {
             q.tokens[vt] = -1; roller.cuts++; q.cutBy++;
@@ -203,7 +215,9 @@ export class Ludo {
       let s = 0;
       if (to === this.H) s += 60;
       if (from === -1) s += 40;
-      if (a >= 0 && !SAFEB.has(a) && foes.some((q) => q.tokens.some((r) => this.abs(q, r) === a))) s += 100;
+      if (a >= 0 && !SAFEB.has(a) && !this.blocked(p, a) && foes.some((q) => q.tokens.some((r) => this.abs(q, r) === a))) s += 100;
+      if (a >= 0 && !SAFEB.has(a) && this.blocked(p, a) === false && this.friendly && this.teams !== 'off' && this.players.some((q) => q !== p && q.team === p.team && q.tokens.some((r) => this.abs(q, r) === a))) s -= 80; // don't hit your partner
+      if (this.jodi && a >= 0 && from >= 0 && p.tokens.some((r, k) => k !== t && this.abs(p, r) === a)) s += 12; // make a jodi
       if (a >= 0 && SAFEB.has(a)) s += 15;
       if (to > L - 2) s += 20;
       // danger: an enemy 1..6 behind the target square
@@ -226,7 +240,7 @@ export class Ludo {
   snapshot() {
     return {
       players: this.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot, tokens: p.tokens.slice(), fin: p.fin, done: p.done, rank: p.rank, team: p.team, rolls: p.rolls.slice(1), cuts: p.cuts, cutBy: p.cutBy })),
-      board: this.B.n, H: this.H, teams: this.teams, ctrl: this.ctrl, turn: this.turn, phase: this.phase, dice: this.dice, legal: this.legal.slice(), seq: this.seq, winner: this.winner, id: this.id, open: this.open, startOut: this.startOut,
+      board: this.B.n, H: this.H, teams: this.teams, friendly: this.friendly, jodi: this.jodi, ctrl: this.ctrl, turn: this.turn, phase: this.phase, dice: this.dice, legal: this.legal.slice(), seq: this.seq, winner: this.winner, id: this.id, open: this.open, startOut: this.startOut,
     };
   }
 }
