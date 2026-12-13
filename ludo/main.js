@@ -136,11 +136,13 @@ function basePositions() {
     view[p].forEach((rel, t) => {
       const c = cellOf(pl.color, rel, t, B); const [x, y] = P(c);
       const o = { x, y, s: 1 }; out[p][t] = o;
-      if (rel >= 0) { const k = Math.round(x) + ',' + Math.round(y); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
+      if (rel >= 0 && rel < G.H) { const k = Math.round(x) + ',' + Math.round(y); if (!groups.has(k)) groups.set(k, []); o.team = pl.team ?? p; groups.get(k).push(o); }
     });
   });
+  out.jodi = [];
   for (const arr of groups.values()) {
     if (arr.length < 2) continue;
+    if (G.jodi !== false) { const c = new Map(); for (const o of arr) c.set(o.team, (c.get(o.team) || 0) + 1); if ([...c.values()].some((n) => n >= 2)) out.jodi.push([arr[0].x, arr[0].y]); }
     const n = arr.length, rad = CS * 0.2;
     arr.forEach((o, i) => { const a = (i / n) * Math.PI * 2 - Math.PI / 4; o.x += Math.cos(a) * rad; o.y += Math.sin(a) * rad; o.s = 0.78; });
   }
@@ -170,6 +172,7 @@ function render(now) {
     list.push({ p, t, col: pl.color, ...d, z: o ? 2 : rel >= 0 ? 1 : 0, glow: p === ctrlP() && mv.includes(t) });
   }));
   list.sort((a, b) => a.z - b.z || a.y - b.y);
+  for (const [jx, jy] of base.jodi || []) { cx.beginPath(); cx.arc(jx, jy, CS * 0.5, 0, 7); cx.fillStyle = 'rgba(255,215,64,.45)'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#ffb300'; cx.stroke(); }
   for (const k of list) {
     const r = CS * 0.36 * (k.s ?? 1);
     if (k.glow) { cx.beginPath(); cx.arc(k.x, k.y, r * (1.35 + pulse * 0.25), 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.stroke(); }
@@ -295,6 +298,17 @@ const sfx = {
   moo() { voice('sawtooth', 170, 125, 0.95, 0.3, 650, 5); },
 };
 
+// funny winner voices (made with Google AI Studio TTS) — random, never the same one twice in a row
+const WIN_VOICES = Array.from({ length: 7 }, (_, i) => `voice/win${i + 1}.mp3`);
+let lastVoice = -1; const voiceCache = {};
+function winVoice() {
+  if (muted) return;
+  let k; do { k = (Math.random() * WIN_VOICES.length) | 0; } while (k === lastVoice && WIN_VOICES.length > 1);
+  lastVoice = k;
+  try { const a = voiceCache[k] || (voiceCache[k] = new Audio(WIN_VOICES[k])); a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); } catch (e) { /* */ }
+}
+function preloadVoices() { WIN_VOICES.forEach((u, k) => { if (!voiceCache[k]) { const a = new Audio(); a.preload = 'auto'; a.src = u; voiceCache[k] = a; } }); }
+
 // ---------------- UI: panels & dice ----------------
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const ROWS = { 4: [['green', 'yellow'], ['red', 'blue']], 6: [['green', 'yellow', 'blue'], ['red', 'orange', 'purple']] };
@@ -381,7 +395,7 @@ async function play(e) {
     case 'cut': await cutScene(e); break;
     case 'home': { const [x, y] = P(B.home[pl.color]); sfx.home(); sparks(x, y, 26, ['#fff', HEX[pl.color], '#ffeb3b']); burst(x, y, 'GHAR! 🏠', LIGHT[pl.color], 900); await sleep(600); break; }
     case 'win': {
-      sfx.win(); confetti();
+      sfx.win(); confetti(); if (e.rank === 1) setTimeout(winVoice, 500);
       const nth = ['', 'pehle', 'doosre', 'teesre', 'chauthe', 'paanchve'][e.rank] || '';
       if (e.team) { const mates = G.players.filter((q) => q.team === pl.team).map((q) => q.name).join(' + '); toast(`🏆 ${TEAM_NM[pl.team]} (${mates}) ${nth} number pe!`, 2000); }
       else toast(`🏆 ${pl.name} ${nth} number pe!`, 1800);
@@ -770,7 +784,7 @@ $('localGo').onclick = () => {
   if (players.every((p) => p.bot)) players[0].bot = false;
   localStorage.setItem('ludo_local', JSON.stringify(saved));
   const tm = segVal('teamSegP');
-  mode = 'local'; L = new Ludo(players, fairLocalDie, { open: segVal('openSegP') === '6' ? [6] : [1, 6], startOut: document.querySelector('.startOutP').checked, teams: teamValid(tm, players.length) ? tm : 'off' }); lastLobby = null; me = -1;
+  mode = 'local'; L = new Ludo(players, fairLocalDie, { open: segVal('openSegP') === '6' ? [6] : [1, 6], startOut: document.querySelector('.startOutP').checked, teams: teamValid(tm, players.length) ? tm : 'off', jodi: q$('jodiP').checked, friendly: q$('friendlyP').checked }); lastLobby = null; me = -1;
   startGameView(); enqueue({ ev: [], g: L.snapshot() }); setTimeout(() => toast('🎲 ' + rulesText(L), 1800), 400);
 };
 
@@ -817,6 +831,7 @@ function renderLobby(lb) {
   $('hostBtns').classList.toggle('hidden', !amHost);
   const o = lb.opts || { open: [1, 6] };
   setSeg('openSegL', o.open.includes(1) ? '16' : '6'); document.querySelector('.startOutL').checked = !!o.startOut;
+  q$('jodiL').checked = o.jodi !== false; q$('friendlyL').checked = o.friendly !== false;
   showTeamOpts('teamSegL', lb.seats.length); setSeg('teamSegL', o.teams || 'off');
   document.querySelector('#lobby .rules').classList.toggle('locked', !amHost);
   $('startBtn').disabled = lb.seats.length < 2; $('startBtn').style.opacity = lb.seats.length < 2 ? 0.5 : 1;
@@ -875,8 +890,10 @@ $('recClose').onclick = () => show('home');
 function segVal(id) { const b = document.querySelector(`.${id} button.on`); return b ? b.dataset.o : '16'; }
 function setSeg(id, v) { document.querySelectorAll(`.${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.o === v)); }
 function bindSeg(id, cb) { document.querySelectorAll(`.${id} button`).forEach((b) => (b.onclick = () => { setSeg(id, b.dataset.o); cb && cb(); })); }
-const sendOpts = () => send({ t: 'lopt', open: segVal('openSegL'), startOut: document.querySelector('.startOutL').checked, teams: segVal('teamSegL') });
-bindSeg('openSegL', sendOpts); bindSeg('teamSegL', sendOpts); document.querySelector('.startOutL').onchange = sendOpts;
+const q$ = (c) => document.querySelector('.' + c);
+const sendOpts = () => send({ t: 'lopt', open: segVal('openSegL'), startOut: q$('startOutL').checked, teams: segVal('teamSegL'), jodi: q$('jodiL').checked, friendly: q$('friendlyL').checked });
+bindSeg('openSegL', sendOpts); bindSeg('teamSegL', sendOpts); for (const c of ['startOutL', 'jodiL', 'friendlyL']) q$(c).onchange = sendOpts;
+for (const c of ['jodiP', 'friendlyP']) { const v = localStorage.getItem('ludo_' + c); if (v !== null) q$(c).checked = v === '1'; q$(c).onchange = (e) => localStorage.setItem('ludo_' + c, e.target.checked ? '1' : '0'); }
 bindSeg('teamSegP', () => localStorage.setItem('ludo_team', segVal('teamSegP')));
 setSeg('teamSegP', localStorage.getItem('ludo_team') || 'off');
 function showTeamOpts(cls, n) {
@@ -889,11 +906,11 @@ function showTeamOpts(cls, n) {
 bindSeg('openSegP', () => localStorage.setItem('ludo_open', segVal('openSegP')));
 document.querySelector('.startOutP').onchange = (e) => localStorage.setItem('ludo_startout', e.target.checked ? '1' : '0');
 setSeg('openSegP', localStorage.getItem('ludo_open') || '16'); document.querySelector('.startOutP').checked = localStorage.getItem('ludo_startout') === '1';
-const rulesText = (g) => `Goti ${g.open && g.open.includes(1) ? '1 ya 6' : 'sirf 6'} pe khulti hai${g.startOut ? ' · 1 goti pehle se bahar' : ''}${g.teams && g.teams !== 'off' ? ` · ${teamLabel(g.teams)} team — apni team ki goti nahi katti` : ''}`;
+const rulesText = (g) => `Goti ${g.open && g.open.includes(1) ? '1 ya 6' : 'sirf 6'} pe khulti hai${g.startOut ? ' · 1 goti pehle se bahar' : ''}${g.jodi !== false ? ' · 🛡️ jodi safe' : ''}${g.teams && g.teams !== 'off' ? ` · ${teamLabel(g.teams)} team${g.friendly !== false ? ' · 😈 friendly kill ON' : ' — apni team ki goti nahi katti'}` : ''}`;
 
 // ---------------- screens ----------------
 function show(id) { for (const o of ['home', 'lobby', 'local', 'stats', 'end', 'records']) $(o).classList.toggle('hidden', o !== id); }
-function startGameView() { show(null); $('game').classList.remove('hidden'); $('topBar').classList.remove('hidden'); layout(); G = null; view = null; ov = {}; fx.length = 0; buildEmoBar(); }
+function startGameView() { preloadVoices(); show(null); $('game').classList.remove('hidden'); $('topBar').classList.remove('hidden'); layout(); G = null; view = null; ov = {}; fx.length = 0; buildEmoBar(); }
 function leaveAll() {
   wantRoom = false; myCode = null; try { ws && ws.close(); } catch (e) { /* */ }
   mode = null; L = null; G = null; queue.length = 0; clearTimeout(botTimer);
@@ -923,7 +940,7 @@ function showEnd() {
 }
 $('againBtn').onclick = () => {
   if (mode === 'online') send({ t: 'lagain' });
-  else { const pl = L.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot })); L = new Ludo(pl, fairLocalDie, { open: L.open, startOut: L.startOut, teams: L.teams }); show(null); startGameView(); enqueue({ ev: [], g: L.snapshot() }); }
+  else { const pl = L.players.map((p) => ({ name: p.name, color: p.color, bot: p.bot })); L = new Ludo(pl, fairLocalDie, { open: L.open, startOut: L.startOut, teams: L.teams, jodi: L.jodi, friendly: L.friendly }); show(null); startGameView(); enqueue({ ev: [], g: L.snapshot() }); }
 };
 $('endHome').onclick = () => leaveAll();
 function buildEmoBar() {
@@ -938,4 +955,4 @@ $('myName').value = localStorage.getItem('ludo_name') || '';
 const qRoom = new URLSearchParams(location.search).get('room');
 if (qRoom) { $('joinCode').value = qRoom.toUpperCase(); $('homeErr').textContent = 'Naam likho aur "Join karo" dabao 👆'; }
 if (location.protocol.startsWith('http')) fetch('/health').catch(() => {}); // wake the free server early
-window.__ludo = { get G() { return G; }, get L() { return L; }, enqueue, cutScene: (e) => play(e), get playing() { return playing; } };
+window.__ludo = { get G() { return G; }, get L() { return L; }, enqueue, cutScene: (e) => play(e), winVoice, get playing() { return playing; } };
