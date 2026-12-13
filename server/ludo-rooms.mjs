@@ -25,7 +25,7 @@ export function ludoJoin(ws, m, cleanName, takenCode) {
   let r;
   if (m.mode === 'create') {
     const code = newCode(takenCode);
-    r = { code, seats: [], clients: new Map(), host: null, g: null, deadline: 0, busyUntil: 0, colors: [], idle: Date.now(), opts: { open: [1, 6], startOut: false }, games: 0 };
+    r = { code, seats: [], clients: new Map(), host: null, g: null, deadline: 0, busyUntil: 0, colors: [], idle: Date.now(), opts: { open: [1, 6], startOut: false, teams: 'off' }, games: 0 };
     ludoRooms.set(code, r);
   } else {
     const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -38,7 +38,7 @@ export function ludoJoin(ws, m, cleanName, takenCode) {
   if (seat) { seat.id = id; seat.online = true; }
   else {
     if (r.g) { send(ws, { t: 'error', msg: 'Game shuru ho chuka hai' }); return null; }
-    if (r.seats.length >= 4) { send(ws, { t: 'error', msg: 'Room full hai (4 players)' }); return null; }
+    if (r.seats.length >= 6) { send(ws, { t: 'error', msg: 'Room full hai (6 players)' }); return null; }
     let nm = name, k = 2; while (r.seats.some((s) => s.name.toLowerCase() === nm.toLowerCase())) nm = name.slice(0, 12) + k++;
     seat = { id, name: nm, bot: false, online: true };
     r.seats.push(seat);
@@ -88,9 +88,9 @@ export function ludoInput(r, id, m) {
   r.idle = Date.now();
   const me = r.seats.findIndex((s) => s.id === id);
   if (m.t === 'lstart' && id === r.host && !r.g) return startGame(r);
-  if (m.t === 'lopt' && id === r.host && !r.g) { r.opts = { open: m.open === '6' ? [6] : [1, 6], startOut: !!m.startOut }; return broadcast(r); }
-  if (m.t === 'lbot' && id === r.host && !r.g && r.seats.length < 4) {
-    const names = ['Computer', 'Robo Raju', 'Chintu Bot', 'Pappu Bot']; let nm = names.find((n) => !r.seats.some((s) => s.name === n)) || 'Bot';
+  if (m.t === 'lopt' && id === r.host && !r.g) { r.opts = { open: m.open === '6' ? [6] : [1, 6], startOut: !!m.startOut, teams: ['2v2', '3v3', '2v2v2'].includes(m.teams) ? m.teams : 'off' }; return broadcast(r); }
+  if (m.t === 'lbot' && id === r.host && !r.g && r.seats.length < 6) {
+    const names = ['Computer', 'Robo Raju', 'Chintu Bot', 'Pappu Bot', 'Golu Bot', 'Bunty Bot']; let nm = names.find((n) => !r.seats.some((s) => s.name === n)) || 'Bot';
     r.seats.push({ id: 'B' + randomInt(1e9), name: nm, bot: true, online: true }); return broadcast(r);
   }
   if (m.t === 'lkick' && id === r.host && !r.g) { const k = +m.i; if (r.seats[k] && r.seats[k].id !== id) { const s = r.seats.splice(k, 1)[0]; const ws = r.clients.get(s.id); if (ws) { send(ws, { t: 'error', msg: 'Host ne room se hata diya' }); r.clients.delete(s.id); ws.close(); } } return broadcast(r); }
