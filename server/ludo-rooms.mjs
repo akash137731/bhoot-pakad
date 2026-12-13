@@ -5,16 +5,18 @@ import { Ludo, SEATS_FOR, animTime } from '../ludo/shared/ludo.js';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const TURN_SECS = 30, OFFLINE_SECS = 4, BOT_SECS = 0.9;
 export const ludoRooms = new Map();
+const records = new Map(); // lower-case name -> { name, played, won, lost, cuts, cutBy }
 const fairDie = () => randomInt(1, 7); // uniform 1..6
 
 function newCode(taken) { let c; do { c = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); } while (ludoRooms.has(c) || taken(c)); return c; }
 
 function lobby(r) {
-  return { code: r.code, host: r.host, seats: r.seats.map((s) => ({ name: s.name, bot: s.bot, online: s.online, me: false, id: s.id })) };
+  return { code: r.code, host: r.host, opts: r.opts, seats: r.seats.map((s) => ({ name: s.name, bot: s.bot, online: s.online, me: false, id: s.id })) };
 }
 function send(ws, o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function broadcast(r, ev = []) {
-  const base = { t: 'ls', lobby: lobby(r), g: r.g ? r.g.snapshot() : null, ev, deadline: r.deadline ? Math.max(0, r.deadline - Date.now()) : 0, colors: r.colors };
+  const rec = {}; for (const s of r.seats) if (!s.bot) { const x = records.get(s.name.toLowerCase()); if (x) rec[x.name] = x; }
+  const base = { t: 'ls', lobby: lobby(r), g: r.g ? r.g.snapshot() : null, ev, deadline: r.deadline ? Math.max(0, r.deadline - Date.now()) : 0, colors: r.colors, rec };
   for (const [id, ws] of r.clients) send(ws, { ...base, you: r.seats.findIndex((s) => s.id === id) });
 }
 
@@ -23,7 +25,7 @@ export function ludoJoin(ws, m, cleanName, takenCode) {
   let r;
   if (m.mode === 'create') {
     const code = newCode(takenCode);
-    r = { code, seats: [], clients: new Map(), host: null, g: null, deadline: 0, busyUntil: 0, colors: [], idle: Date.now() };
+    r = { code, seats: [], clients: new Map(), host: null, g: null, deadline: 0, busyUntil: 0, colors: [], idle: Date.now(), opts: { open: [1, 6], startOut: false }, games: 0 };
     ludoRooms.set(code, r);
   } else {
     const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -51,7 +53,7 @@ export function ludoJoin(ws, m, cleanName, takenCode) {
 function startGame(r) {
   const n = r.seats.length; if (n < 2) return;
   r.colors = SEATS_FOR[n];
-  r.g = new Ludo(r.seats.map((s, i) => ({ name: s.name, color: r.colors[i], bot: s.bot })), fairDie);
+  r.g = new Ludo(r.seats.map((s, i) => ({ name: s.name, color: r.colors[i], bot: s.bot })), fairDie, { ...r.opts, id: r.code + '-' + Date.now().toString(36) + '-' + ++r.games });
   r.busyUntil = Date.now() + 600; armTimer(r);
   broadcast(r, [{ e: 'start' }, { e: 'turn', p: r.g.turn }]);
 }
@@ -67,14 +69,26 @@ function act(r, kind, t, auto = false) {
   else ev = g.move(g.turn, t, auto);
   if (!ev.length) return;
   if (auto) ev.unshift({ e: 'auto', p: r.g.turn });
+  if (g.phase === 'over') saveRecords(g);
   r.busyUntil = Date.now() + animTime(ev) * 1000;
   armTimer(r); broadcast(r, ev);
+}
+
+function saveRecords(g) {
+  for (const p of g.players) {
+    if (p.bot) continue;
+    const k = p.name.toLowerCase();
+    const x = records.get(k) || { name: p.name, played: 0, won: 0, lost: 0, cuts: 0, cutBy: 0 };
+    x.played++; if (p.rank === 1) x.won++; else x.lost++; x.cuts += p.cuts; x.cutBy += p.cutBy;
+    records.set(k, x);
+  }
 }
 
 export function ludoInput(r, id, m) {
   r.idle = Date.now();
   const me = r.seats.findIndex((s) => s.id === id);
   if (m.t === 'lstart' && id === r.host && !r.g) return startGame(r);
+  if (m.t === 'lopt' && id === r.host && !r.g) { r.opts = { open: m.open === '6' ? [6] : [1, 6], startOut: !!m.startOut }; return broadcast(r); }
   if (m.t === 'lbot' && id === r.host && !r.g && r.seats.length < 4) {
     const names = ['Computer', 'Robo Raju', 'Chintu Bot', 'Pappu Bot']; let nm = names.find((n) => !r.seats.some((s) => s.name === n)) || 'Bot';
     r.seats.push({ id: 'B' + randomInt(1e9), name: nm, bot: true, online: true }); return broadcast(r);
